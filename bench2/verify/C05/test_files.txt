@@ -1,0 +1,1 @@
+tests/Feature/ProjectConfig/ConfigPlannerTest.php tests/Feature/ProjectConfig/ServiceAdapterTest.php 

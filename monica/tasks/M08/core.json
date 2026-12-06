@@ -1,0 +1,8 @@
+{
+ "core": [
+  "Tests.Unit.Jobs.SendRecordsToSearchTest::it_reaches_the_queue_only_once_the_transaction_commits",
+  "Tests.Unit.Jobs.WithdrawRecordsFromSearchTest::it_reaches_the_queue_only_once_the_transaction_commits"
+ ],
+ "excluded": [],
+ "note": "Both tests check the after-commit dispatch the issue asks for, through the two job classes the interface names."
+}

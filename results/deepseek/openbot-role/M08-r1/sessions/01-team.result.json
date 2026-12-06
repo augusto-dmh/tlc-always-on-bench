@@ -1,0 +1,20 @@
+{
+ "name": "01-team",
+ "seconds": 1409.8,
+ "exit": 0,
+ "timed_out": false,
+ "outcome": "succeeded",
+ "errors": [],
+ "final_text": "Done. Committed as `823caf3` on branch `2026-12-06-search-sync-after-commit`.\n\n**Changed**\n- Added `App\\Jobs\\SendRecordsToSearch` (extends `Laravel\\Scout\\Jobs\\MakeSearchableUniquely`) and `App\\Jobs\\WithdrawRecordsFromSearch` (extends `Laravel\\Scout\\Jobs\\RemoveFromSearchUniquely`), each with `public $afterCommit = true`, so the unique lock is not taken and released before the transaction commits.\n- Registered them in `AppServiceProvider::configureSearch()` via `Scout::makeSearchableUsing()` / `Scout::removeFromSearchUsing()`, replacing the direct use of the vendor jobs. `Contact::sendToSearch()` / `withdrawFromSearch()` now put these jobs on the queue.\n- Added `tests/Unit/Jobs/SearchSyncJobsTest.php` (job inheritance, `$afterCommit`, the job put on the queue, and database-engine write/clear behaviour) and `tests/Unit/Providers/SearchJobRegistrationTest.php` (Scout registration).\n\n**Found / unconfirmed**\n- One pre-existing failure in the whole suite, unrelated to this change: `tests/Unit/Rules/SingleEmojiTest::it_refuses_anything_but_one_emoji` fails on the data set `'\ud83c\udfe0\ud83c\udfe0'`. It fails identically on `main`, so I left it alone. Everything else passed: 9532 tests, 1 failure (that one), 50 skipped.\n- `monica:localize --check` and `uvx reuse lint` could not be run here: the localize check aborts on a database query (`ChangelogEntries::all()`) against the sandbox's non-migrated default DB, and `reuse`/`uv` are not installed. The four new PHP files carry the required SPDX licence notice via Pint, so nothing was left without one.\n- No changelog entry: the translation skill mandates `sonnet` subagents, which this model does not have, and this is a behind-the-scenes bug fix with no visible copy.\n\n**Blocked on me** \u2014 nothing.",
+ "input": 550846,
+ "output": 16018,
+ "reasoning": 57076,
+ "cache_read": 11585167,
+ "cache_write": 0,
+ "steps": 88,
+ "tool_calls": 112,
+ "infra_retries": 0,
+ "handoffs": [],
+ "asked_person": 0,
+ "conversation": "channel_c0c4e63c-46e6-420f-9707-5e877dbc1dea"
+}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="2" assertions="4" errors="0" failures="0" skipped="0" time="0.559503">
+    <testsuite name="Tests\Unit\Jobs\SendRecordsToSearchTest" file="/work/tests/Unit/Jobs/SendRecordsToSearchTest.php" tests="1" assertions="2" errors="0" failures="0" skipped="0" time="0.537487">
+      <testcase name="it_reaches_the_queue_only_once_the_transaction_commits" file="/work/tests/Unit/Jobs/SendRecordsToSearchTest.php" line="24" class="Tests\Unit\Jobs\SendRecordsToSearchTest" classname="Tests.Unit.Jobs.SendRecordsToSearchTest" assertions="2" time="0.537487"/>
+    </testsuite>
+    <testsuite name="Tests\Unit\Jobs\WithdrawRecordsFromSearchTest" file="/work/tests/Unit/Jobs/WithdrawRecordsFromSearchTest.php" tests="1" assertions="2" errors="0" failures="0" skipped="0" time="0.022016">
+      <testcase name="it_reaches_the_queue_only_once_the_transaction_commits" file="/work/tests/Unit/Jobs/WithdrawRecordsFromSearchTest.php" line="24" class="Tests\Unit\Jobs\WithdrawRecordsFromSearchTest" classname="Tests.Unit.Jobs.WithdrawRecordsFromSearchTest" assertions="2" time="0.022016"/>
+    </testsuite>
+  </testsuite>
+</testsuites>

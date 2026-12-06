@@ -1,0 +1,28 @@
+harness_source: local
+repo_name: monica
+app_dir: .
+instructions_file: .claude/CLAUDE.md
+extension_dir: docs/harness
+default_branch: main
+branch_prefixes:
+  - feat
+  - fix
+language_code: en
+language_ui: en
+vcs_host: github
+vcs_repo: monicahq/monica
+pr_cli: gh
+ticket_system: none
+commands_run_on: host
+cmd_test_backend: php artisan test
+cmd_test_backend_filter: php artisan test --filter
+cmd_format_backend: vendor/bin/pint
+backend_test_framework: phpunit
+ephemeral_patterns:
+  - .specs/
+role_orchestrator: bench deepseek high
+role_builder: bench deepseek high
+role_builder_risk: bench deepseek high
+role_verifier: bench deepseek high
+role_reviewer: bench deepseek high
+role_fixer: bench deepseek high

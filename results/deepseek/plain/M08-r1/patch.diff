@@ -1,0 +1,882 @@
+diff --git a/app/Jobs/SendRecordsToSearch.php b/app/Jobs/SendRecordsToSearch.php
+new file mode 100644
+index 0000000..a66ca3f
+--- /dev/null
++++ b/app/Jobs/SendRecordsToSearch.php
+@@ -0,0 +1,22 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace App\Jobs;
++
++use Laravel\Scout\Jobs\MakeSearchableUniquely;
++
++/**
++ * Send a batch of records to the search engine, once the transaction that wrote them has
++ * committed. A sync dispatched from inside a transaction is otherwise queued at once, and a
++ * worker can pick it up before the row it names is committed and index nothing.
++ */
++class SendRecordsToSearch extends MakeSearchableUniquely
++{
++    public $afterCommit = true;
++}
+diff --git a/app/Jobs/WithdrawRecordsFromSearch.php b/app/Jobs/WithdrawRecordsFromSearch.php
+new file mode 100644
+index 0000000..85db6da
+--- /dev/null
++++ b/app/Jobs/WithdrawRecordsFromSearch.php
+@@ -0,0 +1,22 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace App\Jobs;
++
++use Laravel\Scout\Jobs\RemoveFromSearchUniquely;
++
++/**
++ * Take a batch of records out of the search engine, once the transaction that removed them has
++ * committed. A removal dispatched from inside a transaction is otherwise queued at once, before
++ * the record is gone from the database, and a worker can leave the stale record in the index.
++ */
++class WithdrawRecordsFromSearch extends RemoveFromSearchUniquely
++{
++    public $afterCommit = true;
++}
+diff --git a/app/Providers/AppServiceProvider.php b/app/Providers/AppServiceProvider.php
+index 79dae72..df0e958 100644
+--- a/app/Providers/AppServiceProvider.php
++++ b/app/Providers/AppServiceProvider.php
+@@ -19,6 +19,8 @@
+ use App\Http\Responses\PasskeyConfirmationResponse;
+ use App\Http\Responses\PasskeyDeletedResponse;
+ use App\Http\Responses\PasskeyLoginResponse;
++use App\Jobs\SendRecordsToSearch;
++use App\Jobs\WithdrawRecordsFromSearch;
+ use App\Models\Account;
+ use App\Models\OAuthConnection;
+ use App\Models\Passkey;
+@@ -74,8 +76,6 @@
+ use Laravel\Sanctum\PersonalAccessToken;
+ use Laravel\Sanctum\Sanctum;
+ use Laravel\Scout\EngineManager;
+-use Laravel\Scout\Jobs\MakeSearchableUniquely;
+-use Laravel\Scout\Jobs\RemoveFromSearchUniquely;
+ use Laravel\Scout\Scout;
+ use Monicahq\Cloudflare\Facades\CloudflareProxies;
+ use Monicahq\Cloudflare\LaravelCloudflare;
+@@ -235,8 +235,8 @@ private function configureAssets(): void
+      */
+     private function configureSearch(): void
+     {
+-        Scout::makeSearchableUsing(MakeSearchableUniquely::class);
+-        Scout::removeFromSearchUsing(RemoveFromSearchUniquely::class);
++        Scout::makeSearchableUsing(SendRecordsToSearch::class);
++        Scout::removeFromSearchUsing(WithdrawRecordsFromSearch::class);
+ 
+         $this->app->make(EngineManager::class)->extend('database', fn (): MaterializedDatabaseEngine => new MaterializedDatabaseEngine);
+     }
+diff --git a/changelog/2026-12-06-01M95Q4ENKFDVWMF71WAHRYAK0-contacts-added-by-app-appear-in-search.md b/changelog/2026-12-06-01M95Q4ENKFDVWMF71WAHRYAK0-contacts-added-by-app-appear-in-search.md
+new file mode 100644
+index 0000000..a9633e9
+--- /dev/null
++++ b/changelog/2026-12-06-01M95Q4ENKFDVWMF71WAHRYAK0-contacts-added-by-app-appear-in-search.md
+@@ -0,0 +1,10 @@
++---
++id: 01M95Q4ENKFDVWMF71WAHRYAK0
++title: Contacts added by an app now appear in search
++type: fix
++area: Contacts
++published_at: 2026-12-06T13:01:50Z
++---
++Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.
++
++Now every contact is indexed as soon as it is created and appears in search straight away.
+diff --git a/lang/ar_SA.json b/lang/ar_SA.json
+index 0997ea7..0b5909f 100644
+--- a/lang/ar_SA.json
++++ b/lang/ar_SA.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "معلومات جهة الاتصال",
+     "Contact sales": "تواصل مع المبيعات",
+     "Contacts": "جهات الاتصال",
++    "Contacts added by an app now appear in search": "جهات الاتصال التي يضيفها تطبيق تظهر الآن في البحث",
+     "Contacts already in this vault keep the one they were written on.": "تحتفظ جهات الاتصال الموجودة في هذه الخزنة بالقالب الذي كُتبت به.",
+     "Contacts and calendar applications": "تطبيقات جهات الاتصال والتقويم",
+     "Contacts and more": "جهات الاتصال والمزيد",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "حتى :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "حتى الآن، لم يكن بالإمكان استخدام Monica باللغة العربية. يمكنك الآن اختيار العربية لغةً لك، وتُعرض كل شاشة من اليمين إلى اليسار. تحتفظ الملاحظات والأسماء وغيرها مما تكتبه باتجاه اللغة التي كتبتها بها.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "كانت Monica تتيح حتى الآن ربط شخصين بالطريقة نفسها مرتين، مثل تسجيل Jim صديقًا لـ Pam ثم Pam صديقة لـ Jim، فتعرض صفحتا جهتي الاتصال الصداقة مرتين. الآن ترفض Monica الربط الثاني وتخبرك بأن الشخصين مرتبطان بهذه الصلة بالفعل، سواء أضفته في صفحة جهة اتصال أو عبر API أو عبر مساعد. أما الاستيراد فيترك هذا الربط ويذكر السبب في تقريره.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "حتى الآن، كان من الممكن أن تبقى جهة الاتصال المضافة عبر تطبيق أو جهاز مُزامَن خارج نتائج البحث حتى تعدّلها، فلا تظهر أبدًا عند البحث عنها.\n\nالآن تُفهرس كل جهة اتصال بمجرد إنشائها وتظهر في البحث فورًا.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "كانت جهة الاتصال حتى الآن تبقى على القالب الذي أُنشئت به، ولا شيء في صفحتها يتيح نقلها إلى قالب آخر. الآن تتيح لوحة القالب في تعديل جهة الاتصال اختيار قالب آخر، أو إصدار آخر من القالب الذي تستخدمه. وقبل أن يتغير أي شيء، تعرض لك Monica الإجابات التي ستنتقل إلى الإجابات غير المستخدمة، والتي ستعود، والتذكيرات التي ستتوقف أو تبدأ من جديد. لا يُحذف شيء مما كتبته، ويمكنك الرجوع في أي وقت.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "كانت المدة حتى الآن تتوقف عند 100,000 دقيقة، أي نحو 69 يومًا، وتُعرض دائمًا بعدد من الدقائق. الآن يمكن أن تمتد المدة إلى سنة، وتُقرأ كما تقولها: تُعرض 90 دقيقة بصيغة ساعة و30 دقيقة، وثلاثة أسابيع بصيغة 3 أسابيع. أما ما يتكرر، مثل زيارة كل ثلاثة أشهر، فالأفضل تسجيله كتذكير.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "كان نوع الملف الشخصي الذي تنشئه، مثل السيارات أو الوصفات، لا يظهر في أي خزنة حتى بعد نشر قالبه، وكان المساعد الذي يحاول إضافة ملف منه يُخبَر بأنه غير موجود. الآن يظهر نوع الملف الشخصي في الشريط الجانبي لكل خزنة بمجرد نشر أحد قوالبه، ويمكنك إضافة ملفات شخصية إليه فورًا.",
+diff --git a/lang/bn_BD.json b/lang/bn_BD.json
+index 3c1ebc8..e8b9dae 100644
+--- a/lang/bn_BD.json
++++ b/lang/bn_BD.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "পরিচিতির তথ্য",
+     "Contact sales": "বিক্রয় দলের সঙ্গে যোগাযোগ করুন",
+     "Contacts": "পরিচিতি",
++    "Contacts added by an app now appear in search": "অ্যাপের মাধ্যমে যোগ হওয়া পরিচিতি এখন অনুসন্ধানে দেখা যায়",
+     "Contacts already in this vault keep the one they were written on.": "এই সিন্দুকে আগে থেকেই থাকা পরিচিতিরা যেটিতে লেখা হয়েছিল সেটিই ধরে রাখে।",
+     "Contacts and calendar applications": "পরিচিতি ও ক্যালেন্ডার অ্যাপ",
+     "Contacts and more": "পরিচিতি এবং আরও",
+@@ -5853,6 +5854,7 @@
+     "Until :period": ":period পর্যন্ত",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "এতদিন Monica আরবিতে ব্যবহার করা যেত না। এখন আপনি আপনার ভাষা হিসেবে العربية বেছে নিতে পারেন, আর প্রতিটি স্ক্রিন ডান থেকে বামে পড়া যায়। নোট, নাম এবং আপনার লেখা অন্যান্য জিনিস যে ভাষায় লিখেছেন সেই ভাষার দিক ধরে রাখে।",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "এতদিন Monica-তে দুজনকে একই ভাবে দুবার যুক্ত করা যেত, যেমন Jim-কে Pam-এর বন্ধু এবং তারপর Pam-কে Jim-এর বন্ধু হিসেবে চিহ্নিত করা, আর তখন দুটি পরিচিতি পৃষ্ঠাতেই বন্ধুত্বটি দুবার দেখাত। এখন Monica দ্বিতীয় যুক্তকরণ প্রত্যাখ্যান করে এবং জানায় যে এই দুজন ইতিমধ্যেই এই সম্পর্কে যুক্ত আছেন, আপনি এটি পরিচিতি পৃষ্ঠায়, API-র মাধ্যমে বা সহকারীর মাধ্যমে যেভাবেই যোগ করুন না কেন। ইমপোর্ট এমন যুক্তকরণ বাদ দেয় এবং তার প্রতিবেদনে কারণ জানায়।",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "এতদিন, কোনো অ্যাপ বা সিঙ্ক করা ডিভাইসের মাধ্যমে যোগ হওয়া পরিচিতি, আপনি তা সম্পাদনা না করা পর্যন্ত অনুসন্ধানের ফলাফলের বাইরে থেকে যেতে পারত, তাই খুঁজলে তা কখনো দেখা যেত না।\n\nএখন প্রতিটি পরিচিতি তৈরি হওয়ামাত্রই সূচিবদ্ধ হয় এবং সঙ্গে সঙ্গে অনুসন্ধানে দেখা যায়।",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "এতদিন একটি পরিচিতি তৈরির সময়ের টেমপ্লেটেই থাকত, আর তার পাতায় অন্য টেমপ্লেটে সরানোর কোনো উপায় ছিল না। এখন **পরিচিতি সম্পাদনা করুন** পাতার **টেমপ্লেট** প্যানেলে আপনি অন্য টেমপ্লেট, বা ব্যবহৃত টেমপ্লেটের অন্য সংস্করণ বেছে নিতে পারেন। কিছু বদলানোর আগে Monica দেখায় কোন উত্তরগুলো অব্যবহৃত উত্তরে যাবে, কোনগুলো ফিরে আসবে, এবং কোন অনুস্মারক থামবে বা আবার শুরু হবে। আপনার লেখা কিছুই মোছা হয় না, এবং আপনি যেকোনো সময় ফিরে যেতে পারেন।",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "এতদিন একটি সময়কাল ১০০,০০০ মিনিটে, অর্থাৎ প্রায় ৬৯ দিনে থেমে যেত এবং সবসময় মিনিটের সংখ্যা হিসেবে দেখানো হতো। এখন একটি সময়কাল এক বছর পর্যন্ত হতে পারে, আর তা আপনি যেভাবে বলেন সেভাবেই পড়া যায়: ৯০ মিনিট দেখানো হয় ১ ঘণ্টা ৩০ মিনিট হিসেবে, আর তিন সপ্তাহ ৩ সপ্তাহ হিসেবে। যা বারবার ফিরে আসে, যেমন প্রতি তিন মাসে একটি সাক্ষাৎ, তা অনুস্মারক হিসেবে রাখাই এখনও ভালো।",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "এতদিন আপনার তৈরি করা কোনো প্রোফাইলের ধরন, যেমন গাড়ি বা রেসিপি, টেমপ্লেট প্রকাশিত হওয়ার পরও কোনো সিন্দুকে দেখা যেত না, আর কোনো সহকারী একটি যোগ করতে চাইলে তাকে বলা হতো যে সেটি নেই। এখন প্রোফাইলের কোনো ধরনের একটি টেমপ্লেট প্রকাশিত হওয়ামাত্রই সেটি প্রতিটি সিন্দুকের সাইডবারে দেখা যায়, এবং আপনি সঙ্গে সঙ্গে তাতে প্রোফাইল যোগ করতে পারেন।",
+diff --git a/lang/ca_ES.json b/lang/ca_ES.json
+index 0498473..83f3495 100644
+--- a/lang/ca_ES.json
++++ b/lang/ca_ES.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Dades de contacte",
+     "Contact sales": "Contacta amb vendes",
+     "Contacts": "Contactes",
++    "Contacts added by an app now appear in search": "Els contactes afegits per una aplicació ara apareixen a la cerca",
+     "Contacts already in this vault keep the one they were written on.": "Els contactes que ja hi ha en aquesta caixa forta conserven la que tenien quan es van escriure.",
+     "Contacts and calendar applications": "Aplicacions de contactes i de calendari",
+     "Contacts and more": "Contactes i més",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Fins a :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Fins ara, Monica no es podia utilitzar en àrab. Ara pots triar العربية com a idioma, i cada pantalla es llegeix de dreta a esquerra. Les notes, els noms i altres coses que escrius mantenen la direcció de l’idioma en què les has escrit.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Fins ara, Monica et deixava enllaçar dues persones de la mateixa manera dues vegades, per exemple marcant en Jim com a amic de la Pam i després la Pam com a amiga d’en Jim, i les pàgines dels dos contactes llistaven llavors l’amistat dues vegades. Ara Monica refusa el segon enllaç i diu que les dues persones ja estan enllaçades d’aquesta manera, tant si l’afegeixes des de la pàgina d’un contacte, com mitjançant l’API o mitjançant un assistent. Una importació deixa fora aquest enllaç i n’explica el motiu a l’informe.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Fins ara, un contacte afegit mitjançant una aplicació o un dispositiu sincronitzat podia quedar fora dels resultats de cerca fins que l’editaves, de manera que no apareixia mai quan el cercaves.\n\nAra cada contacte s’indexa tan bon punt es crea i apareix a la cerca immediatament.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Fins ara, un contacte es quedava amb la plantilla amb què es va crear, i res a la seva pàgina permetia passar-lo a una altra. Ara el quadre Plantilla d’Edita el contacte et permet triar una altra plantilla, o una altra versió de la que utilitza. Abans que canviï res, Monica et mostra les respostes que passaran a Respostes sense usar, les que tornaran i els recordatoris que s’aturaran o tornaran a funcionar. No se suprimeix res del que has escrit, i pots tornar enrere en qualsevol moment.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Fins ara, una durada s’aturava a 100.000 minuts, uns 69 dies, i sempre es mostrava com un nombre de minuts. Ara una durada pot arribar a un any i es llegeix tal com la diríeu: 90 minuts es mostren com 1 hora 30 minuts, i tres setmanes com 3 setmanes. Una cosa que torna, com una visita cada tres mesos, continua sent millor registrar-la com un recordatori.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Fins ara, un tipus de perfil que creàveu, com Cotxes o Receptes, no apareixia a cap caixa forta, ni tan sols quan se’n publicava la plantilla, i a un assistent que en volia afegir un li deien que no existia. Ara un tipus de perfil apareix a la barra lateral de totes les caixes fortes tan bon punt es publica una de les seves plantilles, i hi podeu afegir perfils immediatament.",
+diff --git a/lang/da_DK.json b/lang/da_DK.json
+index 1d6e22f..d77cbbf 100644
+--- a/lang/da_DK.json
++++ b/lang/da_DK.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Kontaktoplysninger",
+     "Contact sales": "Kontakt salg",
+     "Contacts": "Kontakter",
++    "Contacts added by an app now appear in search": "Kontakter tilføjet af en app vises nu i søgning",
+     "Contacts already in this vault keep the one they were written on.": "Kontakter, der allerede findes i boksen, beholder den, de blev skrevet på.",
+     "Contacts and calendar applications": "Kontakt- og kalenderapps",
+     "Contacts and more": "Kontakter og mere",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Indtil :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Indtil nu kunne Monica ikke bruges på arabisk. Nu kan du vælge العربية som dit sprog, og hver skærm læses fra højre mod venstre. Noter, navne og andet, du skriver, beholder retningen fra det sprog, du skrev dem på.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Indtil nu lod Monica dig forbinde to personer på samme måde to gange, for eksempel ved at markere Jim som Pams ven og derefter Pam som Jims ven, og begge kontaktsider viste så venskabet to gange. Nu afviser Monica den anden forbindelse og siger, at de to personer allerede er forbundet på denne måde, uanset om du tilføjer den på en kontaktside, via API’et eller via en assistent. En import udelader en sådan forbindelse og forklarer hvorfor i sin rapport.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Indtil nu kunne en kontakt tilføjet via en app eller en synkroniseret enhed holde sig ude af søgeresultaterne, indtil du redigerede den, så den aldrig dukkede op, når du søgte efter den.\n\nNu indekseres hver kontakt, så snart den oprettes, og den vises straks i søgningen.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Indtil nu blev en kontakt på den skabelon, den blev oprettet med, og intet på dens side lod dig flytte den til en anden. Nu lader panelet Skabelon på Rediger kontakt dig vælge en anden skabelon eller en anden version af den, kontakten bruger. Før noget ændres, viser Monica de svar, der går til Ubrugte svar, dem der kommer tilbage, og de påmindelser, der stopper eller starter igen. Intet, du har skrevet, slettes, og du kan skifte tilbage når som helst.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Indtil nu stoppede en varighed ved 100.000 minutter, omkring 69 dage, og blev altid vist som et antal minutter. Nu kan en varighed vare op til et år, og den læses, som du ville sige den: 90 minutter vises som 1 time 30 minutter, og tre uger som 3 uger. Noget, der vender tilbage, for eksempel et besøg hver tredje måned, registrerer du stadig bedst som en påmindelse.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Indtil nu dukkede en slags profil, du oprettede, som Biler eller Opskrifter, ikke op i nogen boks, heller ikke når dens skabelon var offentliggjort, og en assistent, der forsøgte at tilføje en, fik at vide, at den ikke fandt. Nu vises en slags profil i sidepanelet i alle bokse, så snart en af dens skabeloner er offentliggjort, og du kan tilføje profiler til den med det samme.",
+diff --git a/lang/de_DE.json b/lang/de_DE.json
+index 968b3b5..79224a9 100644
+--- a/lang/de_DE.json
++++ b/lang/de_DE.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Kontaktdaten",
+     "Contact sales": "Vertrieb kontaktieren",
+     "Contacts": "Kontakte",
++    "Contacts added by an app now appear in search": "Von einer App hinzugefügte Kontakte erscheinen jetzt in der Suche",
+     "Contacts already in this vault keep the one they were written on.": "Die Kontakte, die bereits in diesem Tresor sind, behalten die Vorlage, auf der sie geschrieben wurden.",
+     "Contacts and calendar applications": "Kontakt- und Kalender-Apps",
+     "Contacts and more": "Kontakte und mehr",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Bis :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Bisher konnte Monica nicht auf Arabisch genutzt werden. Jetzt kannst du العربية als Sprache wählen, und jeder Bildschirm wird von rechts nach links gelesen. Notizen, Namen und andere Dinge, die du schreibst, behalten die Schreibrichtung der Sprache, in der du sie geschrieben hast.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Bisher ließ Monica Sie zwei Personen zweimal auf dieselbe Weise verknüpfen, zum Beispiel Jim als Freund von Pam und danach Pam als Freundin von Jim, und beide Kontaktseiten führten die Freundschaft dann doppelt auf. Jetzt lehnt Monica die zweite Verknüpfung ab und meldet, dass die beiden Personen bereits auf diese Weise verknüpft sind, ob Sie sie auf einer Kontaktseite, über die API oder über einen Assistenten hinzufügen. Ein Import lässt eine solche Verknüpfung aus und nennt den Grund in seinem Bericht.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Bisher konnte ein Kontakt, der über eine App oder ein synchronisiertes Gerät hinzugefügt wurde, außerhalb der Suchergebnisse bleiben, bis Sie ihn bearbeitet haben, sodass er nie erschien, wenn Sie nach ihm gesucht haben.\n\nJetzt wird jeder Kontakt indexiert, sobald er erstellt wird, und erscheint sofort in der Suche.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Bisher blieb ein Kontakt bei der Vorlage, mit der er angelegt wurde, und auf seiner Seite gab es keine Möglichkeit, ihn auf eine andere umzustellen. Jetzt können Sie im Feld Vorlage unter Kontakt bearbeiten eine andere Vorlage oder eine andere Version der verwendeten Vorlage wählen. Bevor sich etwas ändert, zeigt Monica Ihnen die Antworten, die in Unbenutzte Antworten verschoben werden, die, die zurückkommen, und die Erinnerungen, die stoppen oder wieder anlaufen. Nichts, was Sie geschrieben haben, wird gelöscht, und Sie können jederzeit zurückwechseln.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Bisher endete eine Dauer bei 100.000 Minuten, etwa 69 Tagen, und wurde immer als Anzahl von Minuten angezeigt. Jetzt kann eine Dauer bis zu einem Jahr betragen und wird so gelesen, wie Sie sie sagen würden: 90 Minuten werden als 1 Stunde 30 Minuten angezeigt und drei Wochen als 3 Wochen. Etwas, das wiederkehrt, etwa ein Besuch alle drei Monate, halten Sie weiterhin am besten als Erinnerung fest.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Bisher erschien eine von Ihnen angelegte Profilart, etwa Autos oder Rezepte, in keinem Tresor, selbst wenn ihre Vorlage veröffentlicht war, und ein Assistent, der eine hinzufügen wollte, erhielt die Antwort, sie existiere nicht. Jetzt erscheint eine Profilart in der Seitenleiste jedes Tresors, sobald eine ihrer Vorlagen veröffentlicht ist, und Sie können sofort Profile dazu hinzufügen.",
+diff --git a/lang/el_GR.json b/lang/el_GR.json
+index 129c0f3..215cc25 100644
+--- a/lang/el_GR.json
++++ b/lang/el_GR.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Στοιχεία επικοινωνίας",
+     "Contact sales": "Επικοινωνία με τις πωλήσεις",
+     "Contacts": "Επαφές",
++    "Contacts added by an app now appear in search": "Επαφές που προστέθηκαν από μια εφαρμογή εμφανίζονται πλέον στην αναζήτηση",
+     "Contacts already in this vault keep the one they were written on.": "Οι επαφές που βρίσκονται ήδη σε αυτό το θησαυροφυλάκιο κρατούν αυτό με το οποίο γράφτηκαν.",
+     "Contacts and calendar applications": "Εφαρμογές επαφών και ημερολογίου",
+     "Contacts and more": "Επαφές και άλλα",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Έως :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Μέχρι τώρα, το Monica δεν μπορούσε να χρησιμοποιηθεί στα αραβικά. Τώρα μπορείτε να επιλέξετε τα العربية ως γλώσσα σας, και κάθε οθόνη διαβάζεται από τα δεξιά προς τα αριστερά. Οι σημειώσεις, τα ονόματα και ό,τι άλλο γράφετε διατηρούν την κατεύθυνση της γλώσσας στην οποία τα γράψατε.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Μέχρι τώρα, το Monica σας επέτρεπε να συνδέσετε δύο άτομα με τον ίδιο τρόπο δύο φορές, για παράδειγμα να ορίσετε τον Jim ως φίλο της Pam και μετά την Pam ως φίλη του Jim, και οι σελίδες και των δύο επαφών εμφάνιζαν τότε τη φιλία δύο φορές. Τώρα το Monica αρνείται τη δεύτερη σύνδεση και λέει ότι τα δύο άτομα είναι ήδη συνδεδεμένα με αυτόν τον τρόπο, είτε την προσθέσετε στη σελίδα μιας επαφής, είτε μέσω του API, είτε μέσω ενός βοηθού. Μια εισαγωγή παραλείπει μια τέτοια σύνδεση και εξηγεί το γιατί στην αναφορά της.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Μέχρι τώρα, μια επαφή που προστέθηκε μέσω μιας εφαρμογής ή μιας συγχρονισμένης συσκευής μπορούσε να μείνει εκτός των αποτελεσμάτων αναζήτησης μέχρι να την επεξεργαστείτε, οπότε δεν εμφανιζόταν ποτέ όταν την αναζητούσατε.\n\nΤώρα κάθε επαφή ευρετηριάζεται μόλις δημιουργηθεί και εμφανίζεται αμέσως στην αναζήτηση.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Μέχρι τώρα μια επαφή έμενε στο πρότυπο με το οποίο δημιουργήθηκε και τίποτα στη σελίδα της δεν σας άφηνε να τη μετακινήσετε σε άλλο. Πλέον, το πλαίσιο Πρότυπο στην Επεξεργασία επαφής σάς επιτρέπει να διαλέξετε άλλο πρότυπο ή άλλη έκδοση αυτού που χρησιμοποιεί η επαφή. Πριν αλλάξει οτιδήποτε, το Monica εμφανίζει τις απαντήσεις που θα πάνε στις Μη χρησιμοποιούμενες απαντήσεις, αυτές που θα επιστρέψουν και τις υπενθυμίσεις που θα σταματήσουν ή θα ξεκινήσουν ξανά. Τίποτα από όσα γράψατε δεν διαγράφεται και μπορείτε να επιστρέψετε οποτεδήποτε.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Μέχρι τώρα, μια διάρκεια σταματούσε στα 100.000 λεπτά, περίπου 69 ημέρες, και εμφανιζόταν πάντα ως αριθμός λεπτών. Τώρα μια διάρκεια μπορεί να φτάσει έως και ένα έτος και διαβάζεται όπως θα την έλεγες: τα 90 λεπτά εμφανίζονται ως 1 ώρα 30 λεπτά και οι τρεις εβδομάδες ως 3 εβδομάδες. Κάτι που επαναλαμβάνεται, όπως μια επίσκεψη κάθε τρεις μήνες, καταγράφεται και πάλι καλύτερα ως υπενθύμιση.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Μέχρι τώρα, ένα είδος προφίλ που δημιουργούσατε, όπως Αυτοκίνητα ή Συνταγές, δεν εμφανιζόταν σε κανένα θησαυροφυλάκιο, ακόμη και όταν το πρότυπό του είχε δημοσιευτεί, και ένας βοηθός που προσπαθούσε να προσθέσει ένα έπαιρνε την απάντηση ότι δεν υπάρχει. Τώρα ένα είδος προφίλ εμφανίζεται στην πλαϊνή στήλη κάθε θησαυροφυλακίου μόλις δημοσιευτεί ένα από τα πρότυπά του, και μπορείτε να προσθέτετε προφίλ σε αυτό αμέσως.",
+diff --git a/lang/en.json b/lang/en.json
+index 4887ee2..df46ec5 100644
+--- a/lang/en.json
++++ b/lang/en.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Contact information",
+     "Contact sales": "Contact sales",
+     "Contacts": "Contacts",
++    "Contacts added by an app now appear in search": "Contacts added by an app now appear in search",
+     "Contacts already in this vault keep the one they were written on.": "Contacts already in this vault keep the one they were written on.",
+     "Contacts and calendar applications": "Contacts and calendar applications",
+     "Contacts and more": "Contacts and more",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Until :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.",
+diff --git a/lang/es_ES.json b/lang/es_ES.json
+index fe4bfa8..a60addf 100644
+--- a/lang/es_ES.json
++++ b/lang/es_ES.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Datos de contacto",
+     "Contact sales": "Contactar con ventas",
+     "Contacts": "Contactos",
++    "Contacts added by an app now appear in search": "Los contactos añadidos por una aplicación ahora aparecen en la búsqueda",
+     "Contacts already in this vault keep the one they were written on.": "Los contactos que ya están en esta bóveda conservan aquella con la que fueron escritos.",
+     "Contacts and calendar applications": "Aplicaciones de contactos y de calendario",
+     "Contacts and more": "Contactos y más",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Hasta :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Hasta ahora, Monica no se podía usar en árabe. Ahora puedes elegir العربية como tu idioma, y cada pantalla se lee de derecha a izquierda. Las notas, los nombres y otras cosas que escribes mantienen la dirección del idioma en el que las escribiste.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Hasta ahora, Monica le dejaba vincular a dos personas de la misma manera dos veces, por ejemplo marcando a Jim como amigo de Pam y después a Pam como amiga de Jim, y las dos páginas de contacto mostraban entonces la amistad por duplicado. Ahora Monica rechaza el segundo vínculo y avisa de que las dos personas ya están vinculadas de esta manera, tanto si lo añade en la página de un contacto, a través de la API o de un asistente. Una importación omite ese vínculo y explica el motivo en su informe.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Hasta ahora, un contacto añadido a través de una aplicación o un dispositivo sincronizado podía quedar fuera de los resultados de búsqueda hasta que usted lo editaba, de modo que nunca aparecía cuando lo buscaba.\n\nAhora cada contacto se indexa en cuanto se crea y aparece en la búsqueda de inmediato.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Hasta ahora, un contacto seguía con la plantilla con la que se creó, y nada en su página permitía pasarlo a otra. Ahora el panel Plantilla de Editar contacto te permite elegir otra plantilla, o otra versión de la que usa. Antes de que cambie nada, Monica te muestra las respuestas que pasarán a Respuestas sin usar, las que volverán y los recordatorios que se detendrán o se reactivarán. No se elimina nada de lo que escribiste, y puedes volver atrás en cualquier momento.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Hasta ahora, una duración se detenía en 100.000 minutos, unos 69 días, y siempre se mostraba como un número de minutos. Ahora una duración puede llegar hasta un año y se lee como usted la diría: 90 minutos se muestran como 1 hora 30 minutos, y tres semanas como 3 semanas. Algo que se repite, como una visita cada tres meses, sigue siendo mejor registrarlo como un recordatorio.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Hasta ahora, un tipo de perfil que usted creaba, como Coches o Recetas, no aparecía en ninguna bóveda, ni siquiera una vez publicada su plantilla, y a un asistente que intentaba añadir uno se le decía que no existía. Ahora un tipo de perfil aparece en la barra lateral de todas las bóvedas en cuanto se publica una de sus plantillas, y puede añadirle perfiles de inmediato.",
+diff --git a/lang/fi_FI.json b/lang/fi_FI.json
+index 030b840..a823efe 100644
+--- a/lang/fi_FI.json
++++ b/lang/fi_FI.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Yhteystiedot",
+     "Contact sales": "Ota yhteyttä myyntiin",
+     "Contacts": "Yhteystiedot",
++    "Contacts added by an app now appear in search": "Sovelluksen lisäämät yhteystiedot näkyvät nyt haussa",
+     "Contacts already in this vault keep the one they were written on.": "Holvissa jo olevat yhteystiedot säilyttävät sen, jolla ne kirjattiin.",
+     "Contacts and calendar applications": "Yhteystieto- ja kalenterisovellukset",
+     "Contacts and more": "Yhteystiedot ja muut",
+@@ -5853,6 +5854,7 @@
+     "Until :period": ":period asti",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Toistaiseksi Monicaa ei voinut käyttää arabiaksi. Nyt voit valita kieleksesi العربية, ja jokainen näkymä luetaan oikealta vasemmalle. Muistiinpanot, nimet ja muut kirjoittamasi asiat säilyttävät sen kielen suunnan, jolla ne kirjoitit.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Aiemmin Monica antoi yhdistää kaksi henkilöä samalla tavalla kahdesti, esimerkiksi merkitä Jimin Pamin ystäväksi ja sitten Pamin Jimin ystäväksi, ja molempien yhteystietojen sivut listasivat ystävyyden silloin kahdesti. Nyt Monica hylkää toisen yhteyden ja kertoo, että kaksi henkilöä on jo yhdistetty tällä tavalla, lisäsitpä sen yhteystiedon sivulla, API:n kautta tai avustajan kautta. Tuonti jättää tällaisen yhteyden pois ja kertoo syyn raportissaan.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Tähän asti sovelluksen tai synkronoidun laitteen kautta lisätty yhteystieto saattoi jäädä hakutulosten ulkopuolelle, kunnes muokkasit sitä, joten se ei koskaan näkynyt, kun hait sitä.\n\nNyt jokainen yhteystieto indeksoidaan heti, kun se luodaan, ja se näkyy haussa välittömästi.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Tähän asti yhteystieto pysyi mallissa, jolla se luotiin, eikä sen sivulla voinut siirtää sitä toiseen. Nyt Muokkaa yhteystietoa -sivun Malli-paneelissa voit valita toisen mallin tai käyttämäsi mallin toisen version. Ennen kuin mikään muuttuu, Monica näyttää Käyttämättömiin vastauksiin siirtyvät vastaukset, takaisin palaavat vastaukset sekä pysähtyvät tai uudelleen alkavat muistutukset. Mitään kirjoittamaasi ei poisteta, ja voit vaihtaa takaisin milloin tahansa.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Tähän asti kesto päättyi 100 000 minuuttiin, noin 69 päivään, ja se näytettiin aina minuuttien määränä. Nyt kesto voi olla enintään vuoden mittainen, ja se luetaan niin kuin sen sanoisit: 90 minuuttia näytetään muodossa 1 tunti 30 minuuttia ja kolme viikkoa muodossa 3 viikkoa. Jokin toistuva asia, kuten käynti kolmen kuukauden välein, kannattaa edelleen tallentaa muistutuksena.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Aiemmin luomasi profiilityyppi, kuten Autot tai Reseptit, ei näkynyt missään holvissa, vaikka sen malli oli julkaistu, ja avustajalle, joka yritti lisätä sellaisen, kerrottiin, ettei sitä ole olemassa. Nyt profiilityyppi näkyy jokaisen holvin sivupalkissa heti, kun yksi sen malleista on julkaistu, ja voit lisätä siihen profiileja saman tien.",
+diff --git a/lang/fil_PH.json b/lang/fil_PH.json
+index 6936065..7192dfd 100644
+--- a/lang/fil_PH.json
++++ b/lang/fil_PH.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Impormasyon sa pakikipag-ugnayan",
+     "Contact sales": "Makipag-ugnayan sa sales",
+     "Contacts": "Mga contact",
++    "Contacts added by an app now appear in search": "Lumalabas na sa paghahanap ang mga contact na idinagdag ng isang app",
+     "Contacts already in this vault keep the one they were written on.": "Ang mga contact na nasa kabang ito na ay nananatili sa pinagtalaan sa kanila.",
+     "Contacts and calendar applications": "Mga contacts at calendar app",
+     "Contacts and more": "Mga contact at iba pa",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Hanggang :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Hanggang ngayon, hindi magamit ang Monica sa Arabic. Ngayon, puwede mong piliin ang العربية bilang iyong wika, at binabasa mula kanan pakaliwa ang bawat screen. Pinananatili ng mga tala, pangalan, at iba pang isinusulat mo ang direksyon ng wikang ginamit mo sa pagsulat ng mga ito.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Noon, pinapayagan ng Monica na ikonekta nang dalawang beses ang dalawang tao sa parehong paraan, halimbawa ang pagmarka kay Jim bilang kaibigan ni Pam at pagkatapos ay kay Pam bilang kaibigan ni Jim, kaya lumalabas nang dalawang beses ang pagkakaibigan sa parehong pahina ng contact. Ngayon, tinatanggihan ng Monica ang ikalawang koneksyon at sinasabing magkaugnay na ang dalawang tao sa ganitong relasyon, idagdag mo man ito sa pahina ng contact, sa pamamagitan ng API, o ng assistant. Nilalaktawan ng import ang ganoong koneksyon at sinasabi ang dahilan sa ulat nito.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Noon, ang contact na idinagdag sa pamamagitan ng isang app o isang naka-sync na device ay maaaring manatiling wala sa mga resulta ng paghahanap hanggang i-edit mo ito, kaya hindi ito lumalabas kapag hinanap mo ito.\n\nNgayon, agad nang nai-index ang bawat contact sa sandaling malikha ito at agad na lumalabas sa paghahanap.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Hanggang ngayon, nananatili ang isang contact sa template na ginamit sa paggawa nito, at walang paraan sa pahina nito para ilipat ito sa iba. Ngayon, sa panel na **Template** ng **I-edit ang contact**, makakapili ka ng ibang template, o ibang bersyon ng ginagamit nito. Bago magbago ang anuman, ipinapakita ng Monica ang mga sagot na mapupunta sa Mga hindi nagamit na sagot, ang mga babalik, at ang mga paalalang titigil o magsisimulang muli. Walang nabubura sa isinulat mo, at maaari kang bumalik anumang oras.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Noon, humihinto ang isang tagal sa 100,000 minuto, mga 69 na araw, at laging ipinapakita bilang bilang ng mga minuto. Ngayon, maaari nang umabot ng isang taon ang isang tagal, at binabasa ito sa paraang sinasabi mo: ang 90 minuto ay ipinapakita bilang 1 oras 30 minuto, at ang tatlong linggo ay bilang 3 linggo. Ang bagay na umuulit, tulad ng pagbisita tuwing tatlong buwan, ay mas mainam pa ring itala bilang paalala.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Dati, ang uri ng profile na ginawa mo, tulad ng Mga kotse o Mga recipe, ay hindi lumalabas sa alinmang kaban, kahit na-publish na ang template nito, at sinasabihan ang assistant na sumusubok magdagdag nito na wala ito. Ngayon, lumalabas ang isang uri ng profile sa sidebar ng bawat kaban sa sandaling mai-publish ang isa sa mga template nito, at puwede ka nang magdagdag agad ng mga profile dito.",
+diff --git a/lang/fr_FR.json b/lang/fr_FR.json
+index 4f46e09..79278de 100644
+--- a/lang/fr_FR.json
++++ b/lang/fr_FR.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Coordonnées",
+     "Contact sales": "Contacter les ventes",
+     "Contacts": "Contacts",
++    "Contacts added by an app now appear in search": "Les contacts ajoutés par une application apparaissent désormais dans la recherche",
+     "Contacts already in this vault keep the one they were written on.": "Les contacts déjà dans ce coffre gardent celui sur lequel ils ont été écrits.",
+     "Contacts and calendar applications": "Applications de contacts et de calendrier",
+     "Contacts and more": "Contacts et plus",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Jusqu’à :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Jusqu’à présent, Monica ne pouvait pas être utilisé en arabe. Vous pouvez maintenant choisir العربية comme langue, et chaque écran se lit de droite à gauche. Les notes, les noms et les autres éléments que vous écrivez gardent le sens de la langue dans laquelle vous les avez écrits.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Jusqu’ici, Monica vous laissait lier deux personnes de la même façon deux fois, par exemple en indiquant Jim comme ami de Pam, puis Pam comme amie de Jim, et les deux pages de contact affichaient alors l’amitié en double. Désormais, Monica refuse le second lien et indique que les deux personnes sont déjà liées de cette façon, que vous l’ajoutiez depuis une page de contact, par l’API ou par un assistant. Un import laisse de côté un tel lien et en explique la raison dans son rapport.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Jusqu’ici, un contact ajouté par une application ou un appareil synchronisé pouvait rester en dehors des résultats de recherche tant que vous ne l’aviez pas modifié, si bien qu’il n’apparaissait jamais lorsque vous le recherchiez.\n\nDésormais, chaque contact est indexé dès sa création et apparaît immédiatement dans la recherche.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Jusqu’ici, un contact restait sur le modèle avec lequel il avait été créé, et rien sur sa page ne permettait de le faire passer sur un autre. Désormais, le panneau Modèle de Modifier le contact vous permet de choisir un autre modèle, ou une autre version de celui qu’il utilise. Avant tout changement, Monica vous montre les réponses qui passeront dans Réponses inutilisées, celles qui reviendront, et les rappels qui s’arrêteront ou reprendront. Rien de ce que vous avez écrit n’est supprimé, et vous pouvez revenir en arrière à tout moment.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Jusqu’ici, une durée s’arrêtait à 100 000 minutes, soit environ 69 jours, et s’affichait toujours en minutes. Désormais, une durée peut aller jusqu’à un an et se lit comme vous la diriez : 90 minutes s’affichent 1 heure 30 minutes, et trois semaines 3 semaines. Ce qui revient régulièrement, comme une visite tous les trois mois, reste préférable à enregistrer sous forme de rappel.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Jusqu’ici, un type de profil que vous créiez, comme Voitures ou Recettes, n’apparaissait dans aucun coffre, même une fois son modèle publié, et un assistant qui tentait d’en ajouter un se voyait répondre qu’il n’existait pas. Désormais, un type de profil apparaît dans la barre latérale de chaque coffre dès qu’un de ses modèles est publié, et vous pouvez y ajouter des profils tout de suite.",
+diff --git a/lang/ga_IE.json b/lang/ga_IE.json
+index 37a7299..3276a17 100644
+--- a/lang/ga_IE.json
++++ b/lang/ga_IE.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Sonraí teagmhála",
+     "Contact sales": "Déan teagmháil leis an bhfoireann díolacháin",
+     "Contacts": "Teagmhálaithe",
++    "Contacts added by an app now appear in search": "Feictear teagmhálaithe a chuireann aip leis anois sa chuardach",
+     "Contacts already in this vault keep the one they were written on.": "Coinníonn na teagmhálaithe atá sa taisceadán seo cheana an ceann ar ar scríobhadh iad.",
+     "Contacts and calendar applications": "Aipeanna teagmhálaithe agus féilire",
+     "Contacts and more": "Teagmhálaithe agus eile",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Go :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Go dtí seo, ní raibh Monica inúsáidte in Araibis. Anois is féidir leat العربية a roghnú mar do theanga, agus léitear gach scáileán ó dheas go clé. Coinníonn nótaí, ainmneacha agus rudaí eile a scríobhann tú treo na teanga inar scríobh tú iad.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Go dtí seo, lig Monica duit beirt dhaoine a nascadh ar an mbealach céanna faoi dhó, mar shampla Jim a mharcáil mar chara Pam agus ansin Pam mar chara Jim, agus liostaigh an dá leathanach teagmhálaí an cairdeas faoi dhó ansin. Anois diúltaíonn Monica don dara nasc agus deir sí go bhfuil an bheirt ceangailte ar an mbealach seo cheana, cibé acu a chuireann tú leis ar leathanach teagmhálaí é, tríd an API nó trí chúntóir. Fágann iompórtáil nasc den sórt sin ar lár agus míníonn sí an fáth ina tuarascáil.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Go dtí seo, d’fhéadfadh teagmhálaí a cuireadh leis trí aip nó trí ghléas sioncronaithe fanacht amach as na torthaí cuardaigh go dtí gur chuir tú in eagar é, agus mar sin ní raibh sé le feiceáil riamh nuair a chuardaigh tú é.\n\nAnois innéacsaítear gach teagmhálaí a luaithe a chruthaítear é, agus taispeántar sa chuardach láithreach é.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Go dtí seo, d’fhan teagmhálaí ar an teimpléad lenar cruthaíodh é, agus níor lig aon rud ar a leathanach duit é a bhogadh go ceann eile. Anois, ligeann an phainéal Teimpléad ar Cuir an teagmhálaí in eagar duit teimpléad eile a roghnú, nó leagan eile den cheann a úsáideann an teagmhálaí. Sula n-athraítear aon rud, léiríonn Monica na freagraí a rachaidh go Freagraí neamhúsáidte, iad siúd a fhillfidh, agus na meabhrúcháin a stopfaidh nó a thosóidh arís. Ní scriostar aon rud a scríobh tú, agus is féidir leat filleadh am ar bith.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Go dtí seo, stop fad ama ag 100,000 nóiméad, thart ar 69 lá, agus taispeánadh i gcónaí é mar líon nóiméad. Anois is féidir le fad ama a bheith suas le bliain, agus léitear é mar a déarfá féin é: taispeántar 90 nóiméad mar 1 uair 30 nóiméad, agus trí seachtaine mar 3 seachtaine. Is fearr i gcónaí rud a thagann ar ais, mar chuairt gach trí mhí, a thaifead mar mheabhrúchán.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Go dtí seo, níor tháinig cineál próifíle a chruthaigh tú, mar Gluaisteáin nó Oidis, chun solais in aon taisceadán, fiú tar éis a theimpléad a fhoilsiú, agus dúradh le cúntóir a bhí ag iarraidh ceann a chur leis nach raibh sé ann. Anois taispeántar cineál próifíle i mbarra taobh gach taisceadáin chomh luath agus a fhoilsítear ceann dá theimpléid, agus is féidir leat próifílí a chur leis láithreach.",
+diff --git a/lang/hi_IN.json b/lang/hi_IN.json
+index 21a58d3..25a97c8 100644
+--- a/lang/hi_IN.json
++++ b/lang/hi_IN.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "संपर्क जानकारी",
+     "Contact sales": "बिक्री टीम से संपर्क करें",
+     "Contacts": "संपर्क",
++    "Contacts added by an app now appear in search": "ऐप से जोड़े गए संपर्क अब खोज में दिखाई देते हैं",
+     "Contacts already in this vault keep the one they were written on.": "इस तिजोरी में पहले से मौजूद संपर्क उसी पर बने रहते हैं जिस पर वे लिखे गए थे।",
+     "Contacts and calendar applications": "संपर्क और कैलेंडर ऐप",
+     "Contacts and more": "संपर्क और भी बहुत कुछ",
+@@ -5853,6 +5854,7 @@
+     "Until :period": ":period तक",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "अब तक Monica का उपयोग अरबी में नहीं किया जा सकता था। अब आप अपनी भाषा के रूप में العربية चुन सकते हैं, और हर स्क्रीन दाएँ से बाएँ पढ़ी जाती है। नोट, नाम और आपके लिखे अन्य आइटम उसी भाषा की दिशा में बने रहते हैं जिसमें आपने उन्हें लिखा है।",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "अब तक Monica में दो लोगों को एक ही तरह से दो बार जोड़ा जा सकता था, जैसे Jim को Pam का दोस्त और फिर Pam को Jim का दोस्त बताना, और तब दोनों संपर्क पन्नों पर यह दोस्ती दो बार दिखती थी। अब Monica दूसरा जुड़ाव अस्वीकार करता है और बताता है कि ये दोनों लोग पहले से इसी संबंध से जुड़े हैं, चाहे आप इसे संपर्क पन्ने पर, API से या किसी असिस्टेंट के ज़रिए जोड़ें। आयात ऐसे जुड़ाव को छोड़ देता है और अपनी रिपोर्ट में कारण बताता है।",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "अब तक, किसी ऐप या सिंक किए गए उपकरण से जोड़ा गया संपर्क, जब तक आप उसे संपादित नहीं करते थे, तब तक खोज परिणामों से बाहर रह सकता था, इसलिए खोजने पर वह कभी दिखाई नहीं देता था।\n\nअब हर संपर्क बनते ही इंडेक्स हो जाता है और तुरंत खोज में दिखाई देता है।",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "अब तक कोई संपर्क उसी टेम्पलेट पर रहता था जिससे वह बना था, और उसके पेज पर उसे दूसरे टेम्पलेट पर ले जाने का कोई तरीका नहीं था। अब **संपर्क संपादित करें** पर **टेम्पलेट** पैनल से आप दूसरा टेम्पलेट, या उसके मौजूदा टेम्पलेट का दूसरा संस्करण चुन सकते हैं। कुछ भी बदलने से पहले, Monica दिखाती है कि कौन-से उत्तर अप्रयुक्त उत्तर में जाएँगे, कौन-से वापस आएँगे, और कौन-से अनुस्मारक रुकेंगे या फिर शुरू होंगे। आपका लिखा कुछ भी हटाया नहीं जाता, और आप कभी भी वापस जा सकते हैं।",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "अब तक किसी अवधि की सीमा 100,000 मिनट, यानी लगभग 69 दिन थी, और वह हमेशा मिनटों की संख्या के रूप में दिखती थी। अब अवधि एक साल तक हो सकती है, और वह वैसे ही पढ़ी जाती है जैसे आप बोलते हैं: 90 मिनट 1 घंटा 30 मिनट के रूप में दिखते हैं, और तीन सप्ताह 3 सप्ताह के रूप में। जो चीज़ बार-बार लौटती है, जैसे हर तीन महीने में एक मुलाक़ात, उसे अब भी अनुस्मारक के रूप में दर्ज करना बेहतर है।",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "अब तक आपके बनाए प्रोफ़ाइल का कोई प्रकार, जैसे कारें या रेसिपी, टेम्पलेट प्रकाशित होने के बाद भी किसी तिजोरी में नहीं दिखता था, और उसे जोड़ने की कोशिश करने वाले सहायक को बताया जाता था कि वह मौजूद नहीं है। अब प्रोफ़ाइल का कोई प्रकार हर तिजोरी के साइडबार में तभी दिखने लगता है जब उसका कोई टेम्पलेट प्रकाशित हो जाता है, और आप उसमें तुरंत प्रोफ़ाइल जोड़ सकते हैं।",
+diff --git a/lang/hu_HU.json b/lang/hu_HU.json
+index 17034d8..e743562 100644
+--- a/lang/hu_HU.json
++++ b/lang/hu_HU.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Elérhetőségek",
+     "Contact sales": "Kapcsolatfelvétel az értékesítéssel",
+     "Contacts": "Névjegyek",
++    "Contacts added by an app now appear in search": "Az app által hozzáadott névjegyek mostantól megjelennek a keresésben",
+     "Contacts already in this vault keep the one they were written on.": "A széfben már meglévő névjegyek megtartják azt, amelyikkel rögzítették őket.",
+     "Contacts and calendar applications": "Névjegy- és naptáralkalmazások",
+     "Contacts and more": "Névjegyek és egyebek",
+@@ -5853,6 +5854,7 @@
+     "Until :period": ":period végéig",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Eddig a Monica nem volt használható arabul. Most már kiválaszthatja nyelvként a(z) العربية lehetőséget, és minden képernyő jobbról balra olvasható. A jegyzetek, a nevek és az Ön által írt más tartalmak megtartják annak a nyelvnek az irányát, amelyen írta őket.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Eddig a Monica megengedte, hogy két személyt kétszer is ugyanúgy összekapcsolj, például Jimet megjelölted Pam barátjaként, majd Pamet Jim barátjaként, és mindkét névjegy oldala kétszer listázta a barátságot. Mostantól a Monica elutasítja a második kapcsolatot, és jelzi, hogy a két személy már össze van kapcsolva ilyen módon, akár egy névjegy oldalán, akár az API-n, akár egy asszisztensen keresztül adod hozzá. Az importálás kihagyja az ilyen kapcsolatot, és a jelentésében megmondja az okát.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Eddig egy appon vagy szinkronizált eszközön keresztül hozzáadott névjegy kimaradhatott a keresési eredményekből, amíg nem szerkesztetted, így sosem jelent meg, amikor kerested.\n\nMostantól minden névjegy indexelésre kerül, amint létrejön, és azonnal megjelenik a keresésben.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Eddig a névjegy azon a sablonon maradt, amellyel létrehozták, és az oldalán semmi sem tette lehetővé, hogy másikra helyezd. Mostantól a Névjegy szerkesztése oldal Sablon panelén kiválaszthatsz másik sablont, vagy a használt sablon másik verzióját. Mielőtt bármi megváltozna, a Monica megmutatja a Nem használt válaszok közé kerülő válaszokat, a visszatérőket, és a leálló vagy újra elinduló emlékeztetőket. Semmi, amit leírtál, nem törlődik, és bármikor visszaválthatsz.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Eddig egy időtartam 100 000 percnél, nagyjából 69 napnál megállt, és mindig percek számaként jelent meg. Mostantól egy időtartam akár egy évig is tarthat, és úgy olvasható, ahogyan kimondanád: a 90 perc 1 óra 30 percként jelenik meg, a három hét pedig 3 hétként. Ami visszatér, például a háromhavonta esedékes látogatás, azt továbbra is emlékeztetőként érdemes rögzíteni.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Eddig a létrehozott profiltípus, például Autók vagy Receptek, egyetlen széfben sem jelent meg, még a sablonjának közzététele után sem, és az asszisztensnek, aki hozzá akart adni egyet, azt mondták, hogy nem létezik. Mostantól a profiltípus minden széf oldalsávjában megjelenik, amint közzétesznek egy sablonját, és azonnal hozzáadhatsz profilokat.",
+diff --git a/lang/is_IS.json b/lang/is_IS.json
+index d9e2894..a7feef7 100644
+--- a/lang/is_IS.json
++++ b/lang/is_IS.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Samskiptaupplýsingar",
+     "Contact sales": "Hafa samband við sölu",
+     "Contacts": "Tengiliðir",
++    "Contacts added by an app now appear in search": "Tengiliðir sem app bætir við birtast nú í leit",
+     "Contacts already in this vault keep the one they were written on.": "Tengiliðir sem þegar eru í hvelfingunni halda því sniðmáti sem þeir voru skráðir á.",
+     "Contacts and calendar applications": "Tengiliða- og dagatalsforrit",
+     "Contacts and more": "Tengiliðir og fleira",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Til :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Til þessa var ekki hægt að nota Monica á arabísku. Nú geturðu valið العربية sem tungumál, og hver skjár er lesinn frá hægri til vinstri. Minnispunktar, nöfn og annað sem þú skrifar halda stefnu þess tungumáls sem þú skrifaðir þau á.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Hingað til leyfði Monica þér að tengja tvo einstaklinga á sama hátt tvisvar, til dæmis með því að merkja Jim sem vin Pam og svo Pam sem vin Jims, og síður beggja tengiliða listuðu þá vináttuna tvisvar. Nú hafnar Monica seinni tengingunni og segir að þessir tveir einstaklingar séu nú þegar tengdir á þennan hátt, hvort sem þú bætir henni við á síðu tengiliðar, í gegnum API eða í gegnum aðstoðarmann. Innflutningur sleppir slíkri tengingu og útskýrir ástæðuna í skýrslu sinni.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Þar til nú gat tengiliður sem bætt var við í gegnum app eða samstillt tæki verið fyrir utan leitarniðurstöður þar til þú breyttir honum, svo hann birtist aldrei þegar þú leitaðir að honum.\n\nNú er hver tengiliður skráður um leið og hann er búinn til og birtist strax í leit.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Hingað til var tengiliður áfram á því sniðmáti sem hann var búinn til með og ekkert á síðu hans leyfði þér að færa hann á annað. Nú getur þú valið annað sniðmát, eða aðra útgáfu af því sem tengiliðurinn notar, á spjaldinu Sniðmát í Breyta tengilið. Áður en nokkru er breytt sýnir Monica svörin sem fara í Ónotuð svör, þau sem koma aftur og áminningarnar sem stöðvast eða byrja aftur. Engu sem þú skrifaðir er eytt og þú getur skipt til baka hvenær sem er.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Hingað til stöðvaðist tímalengd við 100.000 mínútur, um 69 daga, og var alltaf sýnd sem fjöldi mínútna. Nú getur tímalengd verið allt að eitt ár og hún er lesin eins og þú myndir segja hana: 90 mínútur birtast sem 1 klukkustund 30 mínútur og þrjár vikur sem 3 vikur. Það sem endurtekur sig, eins og heimsókn á þriggja mánaða fresti, er enn best að skrá sem áminningu.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Hingað til birtist tegund prófíls sem þú bjóst til, eins og Bílar eða Uppskriftir, í engri hvelfingu, jafnvel þótt sniðmát hennar hefði verið birt, og aðstoðarmanni sem reyndi að bæta einni við var sagt að hún væri ekki til. Nú birtist tegund prófíls í hliðarstiku hverrar hvelfingar um leið og eitt af sniðmátum hennar er birt, og þú getur bætt prófílum við hana strax.",
+diff --git a/lang/it_IT.json b/lang/it_IT.json
+index d117768..4f4b974 100644
+--- a/lang/it_IT.json
++++ b/lang/it_IT.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Informazioni di contatto",
+     "Contact sales": "Contatta le vendite",
+     "Contacts": "Contatti",
++    "Contacts added by an app now appear in search": "I contatti aggiunti da un’app ora compaiono nella ricerca",
+     "Contacts already in this vault keep the one they were written on.": "I contatti già in questa cassaforte tengono quello con cui sono stati scritti.",
+     "Contacts and calendar applications": "Applicazioni dei contatti e del calendario",
+     "Contacts and more": "Contatti e altro",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Fino a :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Finora Monica non poteva essere usata in arabo. Ora puoi scegliere العربية come lingua, e ogni schermata si legge da destra a sinistra. Le note, i nomi e le altre cose che scrivi mantengono la direzione della lingua in cui le hai scritte.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Finora Monica ti permetteva di collegare due persone nello stesso modo due volte, ad esempio indicando Jim come amico di Pam e poi Pam come amica di Jim, e le pagine di entrambi i contatti elencavano allora l’amicizia due volte. Ora Monica rifiuta il secondo collegamento e dice che le due persone sono già collegate in questo modo, sia che tu lo aggiunga dalla pagina di un contatto, tramite l’API o tramite un assistente. Un’importazione lascia fuori un collegamento simile e ne spiega il motivo nel suo rapporto.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Finora un contatto aggiunto tramite un’app o un dispositivo sincronizzato poteva restare fuori dai risultati di ricerca finché non lo modificavi, quindi non compariva mai quando lo cercavi.\n\nOra ogni contatto viene indicizzato appena viene creato e compare subito nella ricerca.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Finora un contatto restava sul modello con cui era stato creato, e nulla nella sua pagina permetteva di spostarlo su un altro. Ora il pannello Modello di Modifica il contatto ti permette di scegliere un altro modello, o un’altra versione di quello che usa. Prima che cambi qualcosa, Monica ti mostra le risposte che passeranno in Risposte non usate, quelle che torneranno e i promemoria che si fermeranno o ripartiranno. Nulla di ciò che hai scritto viene eliminato, e puoi tornare indietro in qualsiasi momento.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Finora una durata si fermava a 100.000 minuti, circa 69 giorni, e veniva sempre mostrata come numero di minuti. Ora una durata può arrivare fino a un anno e si legge come la diresti tu: 90 minuti compaiono come 1 ora 30 minuti, e tre settimane come 3 settimane. Qualcosa che ritorna, come una visita ogni tre mesi, è ancora meglio registrarlo come promemoria.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Finora un tipo di profilo che creavi, come Auto o Ricette, non compariva in nessuna cassaforte, nemmeno dopo la pubblicazione del suo modello, e a un assistente che provava ad aggiungerne uno veniva detto che non esisteva. Ora un tipo di profilo compare nella barra laterale di ogni cassaforte non appena viene pubblicato uno dei suoi modelli, e puoi aggiungervi subito dei profili.",
+diff --git a/lang/ja_JP.json b/lang/ja_JP.json
+index 3d76105..cc9419e 100644
+--- a/lang/ja_JP.json
++++ b/lang/ja_JP.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "連絡先情報",
+     "Contact sales": "営業に問い合わせ",
+     "Contacts": "連絡先",
++    "Contacts added by an app now appear in search": "アプリで追加した連絡先が検索に表示されるようになりました",
+     "Contacts already in this vault keep the one they were written on.": "この保管庫にすでにある連絡先は、作成時のバージョンのままです。",
+     "Contacts and calendar applications": "連絡先アプリとカレンダーアプリ",
+     "Contacts and more": "連絡先とその他",
+@@ -5853,6 +5854,7 @@
+     "Until :period": ":periodまで",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "これまで、Monicaはアラビア語では使えませんでした。これからは言語としてالعربيةを選べるようになり、すべての画面が右から左に読めます。メモや名前など、あなたが書いた内容は、書いた言語の方向のままです。",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "これまで Monica では、たとえば Jim を Pam の友人として登録し、さらに Pam を Jim の友人として登録するなど、同じ関係で2人を二重に結びつけることができ、両方の連絡先ページに友人関係が2回表示されていました。今後は、連絡先ページ、API、アシスタントのどこから追加した場合でも、2回目の関係は拒否され、この2人はすでにこの関係で結ばれていることが通知されます。インポートではそのような関係は除外され、レポートに理由が記載されます。",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "これまでは、アプリや同期したデバイスで追加した連絡先は、編集するまで検索結果に含まれないことがあり、そのため検索しても表示されませんでした。\n\n今後は、すべての連絡先が作成されるとすぐにインデックス化され、検索にすぐに表示されます。",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "これまで、連絡先は作成時のテンプレートのままで、連絡先のページから別のテンプレートに移す方法はありませんでした。今は**連絡先を編集**の**テンプレート**パネルで、別のテンプレートや、使用中のテンプレートの別のバージョンを選べます。変更の前に、Monicaは未使用の回答に移る回答、戻る回答、停止または再開するリマインダーを表示します。書いた内容は削除されず、いつでも元に戻せます。",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "これまで、期間は10万分（約69日）までで、常に分の数で表示されていました。これからは期間を最長1年まで設定でき、言い方のとおりに表示されます。90分は1時間30分、3週間は3週間と表示されます。3か月ごとの訪問のように繰り返されるものは、引き続きリマインダーとして記録するのがおすすめです。",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "これまで、作成した車やレシピなどのプロフィールの種類は、テンプレートを公開しても、どの保管庫にも表示されず、アシスタントが追加しようとしても存在しないと返されていました。今後は、プロフィールの種類のテンプレートが1つ公開されると、すべての保管庫のサイドバーにその種類が表示され、すぐにプロフィールを追加できます。",
+diff --git a/lang/ko_KR.json b/lang/ko_KR.json
+index a084c4a..ba4ec1d 100644
+--- a/lang/ko_KR.json
++++ b/lang/ko_KR.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "연락처 정보",
+     "Contact sales": "영업팀에 문의",
+     "Contacts": "연락처",
++    "Contacts added by an app now appear in search": "앱으로 추가한 연락처가 이제 검색에 표시됩니다",
+     "Contacts already in this vault keep the one they were written on.": "이미 이 보관함에 있는 연락처는 작성될 때의 것을 그대로 유지합니다.",
+     "Contacts and calendar applications": "연락처 및 캘린더 앱",
+     "Contacts and more": "연락처 외",
+@@ -5853,6 +5854,7 @@
+     "Until :period": ":period까지",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "지금까지 Monica는 아랍어로 사용할 수 없었습니다. 이제 언어로 العربية를 선택할 수 있으며, 모든 화면이 오른쪽에서 왼쪽으로 읽힙니다. 메모, 이름 등 직접 작성한 내용은 작성한 언어의 방향을 그대로 유지합니다.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "지금까지 Monica에서는 예를 들어 Jim을 Pam의 친구로 지정한 뒤 다시 Pam을 Jim의 친구로 지정하는 식으로 두 사람을 같은 방식으로 두 번 연결할 수 있었고, 그러면 두 연락처 페이지 모두에 친구 관계가 두 번 표시되었습니다. 이제 연락처 페이지, API, 어시스턴트 중 어디에서 추가하든 Monica는 두 번째 연결을 거부하고 이 두 사람이 이미 이 관계로 연결되어 있다고 알려 줍니다. 가져오기에서는 이런 연결을 제외하고 보고서에 이유를 적습니다.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "지금까지는 앱이나 동기화된 기기로 추가한 연락처가 편집하기 전까지는 검색 결과에 빠져 있어, 검색해도 나타나지 않았습니다.\n\n이제 모든 연락처는 생성되는 즉시 인덱싱되어 곧바로 검색에 표시됩니다.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "지금까지 연락처는 만들 때의 템플릿에 그대로 머물렀고, 연락처 페이지에서 다른 템플릿으로 옮길 방법이 없었습니다. 이제 **연락처 편집**의 **템플릿** 패널에서 다른 템플릿이나 사용 중인 템플릿의 다른 버전을 고를 수 있습니다. 아무것도 바뀌기 전에 Monica가 쓰이지 않는 답으로 갈 답, 돌아올 답, 멈추거나 다시 시작될 리마인더를 보여 줍니다. 적어 둔 내용은 삭제되지 않으며 언제든 되돌릴 수 있습니다.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "지금까지 기간은 100,000분, 약 69일까지만 가능했고 항상 분 단위 숫자로 표시되었습니다. 이제 기간을 최대 1년까지 지정할 수 있으며, 말하는 것처럼 표시됩니다. 90분은 1시간 30분으로, 3주는 3주로 표시됩니다. 석 달에 한 번 방문하는 것처럼 반복되는 일은 여전히 리마인더로 기록하는 것이 좋습니다.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "지금까지는 자동차나 레시피처럼 직접 만든 프로필 종류가 템플릿을 게시한 뒤에도 어떤 보관함에도 표시되지 않았고, 어시스턴트가 추가하려고 하면 존재하지 않는다는 답을 받았습니다. 이제 프로필 종류의 템플릿 중 하나가 게시되는 즉시 모든 보관함의 사이드바에 해당 종류가 표시되며, 바로 프로필을 추가할 수 있습니다.",
+diff --git a/lang/lt_LT.json b/lang/lt_LT.json
+index 8d234c6..2434228 100644
+--- a/lang/lt_LT.json
++++ b/lang/lt_LT.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Kontaktinė informacija",
+     "Contact sales": "Susisiekite su pardavimais",
+     "Contacts": "Kontaktai",
++    "Contacts added by an app now appear in search": "Programėlės pridėti kontaktai dabar rodomi paieškoje",
+     "Contacts already in this vault keep the one they were written on.": "Kontaktai, jau esantys šiame seife, išsaugo tą, su kuriuo buvo užrašyti.",
+     "Contacts and calendar applications": "Kontaktų ir kalendoriaus programos",
+     "Contacts and more": "Kontaktai ir daugiau",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Iki :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Iki šiol Monica negalėjo būti naudojama arabų kalba. Dabar kalba galite pasirinkti العربية, o kiekvienas ekranas skaitomas iš dešinės į kairę. Pastabos, vardai ir kiti jūsų rašomi dalykai išlaiko tos kalbos kryptį, kuria juos parašėte.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Iki šiol Monica leisdavo du žmones susieti tuo pačiu būdu du kartus, pavyzdžiui, pažymėti Jimą kaip Pam draugą, o paskui Pam kaip Jimo draugę, ir abiejų kontaktų puslapiuose draugystė būdavo išvardyta du kartus. Dabar Monica atmeta antrąjį ryšį ir pasako, kad šie du žmonės jau susieti tokiu būdu, nesvarbu, ar pridedate jį kontakto puslapyje, per API, ar per asistentą. Importuojant toks ryšys praleidžiamas, o priežastis nurodoma ataskaitoje.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Iki šiol kontaktas, pridėtas per programėlę arba sinchronizuotą įrenginį, galėjo likti už paieškos rezultatų, kol jį redaguodavote, todėl jo ieškant jis niekada nepasirodydavo.\n\nDabar kiekvienas kontaktas indeksuojamas iškart, kai tik sukuriamas, ir iš karto rodomas paieškoje.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Iki šiol kontaktas likdavo prie šablono, su kuriuo buvo sukurtas, o jo puslapyje nebuvo galimybės perkelti jo į kitą. Dabar skydelyje Šablonas puslapyje Redaguoti kontaktą galite pasirinkti kitą šabloną arba kitą kontakto naudojamo šablono versiją. Prieš keičiant bet ką, Monica parodo atsakymus, kurie pateks į Nenaudojami atsakymai, tuos, kurie grįš, ir priminimus, kurie sustos arba vėl pradės veikti. Nieko, ką parašėte, neištrinama, ir bet kada galite grįžti atgal.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Iki šiol trukmė baigdavosi ties 100 000 minučių, apie 69 dienomis, ir visada būdavo rodoma minučių skaičiumi. Dabar trukmė gali siekti iki metų ir skaitoma taip, kaip pasakytumėte patys: 90 minučių rodoma kaip 1 valanda 30 minučių, o trys savaitės kaip 3 savaitės. Tai, kas kartojasi, pavyzdžiui, vizitą kas tris mėnesius, vis tiek geriausia užrašyti kaip priminimą.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Iki šiol jūsų sukurta profilio rūšis, pavyzdžiui, Automobiliai ar Receptai, nebuvo rodoma jokiame seife, net kai jos šablonas būdavo paskelbtas, o asistentui, bandžiusiam ją pridėti, būdavo atsakoma, kad jos nėra. Dabar profilio rūšis rodoma kiekvieno seifo šoninėje juostoje, vos paskelbus vieną iš jos šablonų, ir galite iškart pridėti prie jos profilių.",
+diff --git a/lang/nb_NO.json b/lang/nb_NO.json
+index be7d2a2..06a854e 100644
+--- a/lang/nb_NO.json
++++ b/lang/nb_NO.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Kontaktopplysninger",
+     "Contact sales": "Kontakt salg",
+     "Contacts": "Kontakter",
++    "Contacts added by an app now appear in search": "Kontakter lagt til av en app vises nå i søk",
+     "Contacts already in this vault keep the one they were written on.": "Kontakter som allerede finnes i hvelvet, beholder den de ble skrevet på.",
+     "Contacts and calendar applications": "Kontakt- og kalenderapper",
+     "Contacts and more": "Kontakter og mer",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Til :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Til nå kunne ikke Monica brukes på arabisk. Nå kan du velge العربية som språk, og hver skjerm leses fra høyre til venstre. Notater, navn og andre ting du skriver beholder retningen til språket du skrev dem på.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Frem til nå lot Monica deg koble to personer på samme måte to ganger, for eksempel ved å markere Jim som Pams venn og deretter Pam som Jims venn, og begge kontaktsidene listet da vennskapet to ganger. Nå avviser Monica den andre koblingen og sier at de to personene allerede er koblet på denne måten, enten du legger den til på en kontaktside, via API-et eller via en assistent. En import utelater en slik kobling og forklarer hvorfor i rapporten.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Frem til nå kunne en kontakt lagt til via en app eller en synkronisert enhet holde seg utenfor søkeresultatene til du redigerte den, slik at den aldri dukket opp når du søkte etter den.\n\nNå indekseres hver kontakt så snart den opprettes, og vises i søk med en gang.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Til nå ble en kontakt værende på malen den ble opprettet med, og ingenting på siden lot deg flytte den til en annen. Nå lar panelet Mal på Rediger kontakt deg velge en annen mal, eller en annen versjon av den kontakten bruker. Før noe endres, viser Monica svarene som havner i Ubrukte svar, de som kommer tilbake, og påminnelsene som stopper eller starter igjen. Ingenting du har skrevet, slettes, og du kan bytte tilbake når som helst.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Til nå stoppet en varighet ved 100 000 minutter, omtrent 69 dager, og ble alltid vist som et antall minutter. Nå kan en varighet vare opptil ett år, og den leses slik du ville sagt den: 90 minutter vises som 1 time 30 minutter, og tre uker som 3 uker. Noe som kommer tilbake, for eksempel et besøk hver tredje måned, registrerer du fortsatt best som en påminnelse.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Til nå dukket en type profil du opprettet, som Biler eller Oppskrifter, ikke opp i noe hvelv, selv etter at malen var publisert, og en assistent som prøvde å legge til en, fikk beskjed om at den ikke fantes. Nå vises en type profil i sidefeltet i alle hvelv så snart en av malene er publisert, og du kan legge til profiler i den med en gang.",
+diff --git a/lang/nl_NL.json b/lang/nl_NL.json
+index c6fb752..1ddec9b 100644
+--- a/lang/nl_NL.json
++++ b/lang/nl_NL.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Contactgegevens",
+     "Contact sales": "Contact met sales",
+     "Contacts": "Contacten",
++    "Contacts added by an app now appear in search": "Contacten die door een app zijn toegevoegd, verschijnen nu in de zoekresultaten",
+     "Contacts already in this vault keep the one they were written on.": "De contacten die al in deze kluis zitten, houden het sjabloon waarmee ze zijn geschreven.",
+     "Contacts and calendar applications": "Contacten- en agenda-apps",
+     "Contacts and more": "Contacten en meer",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Tot :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Tot nu toe kon Monica niet in het Arabisch worden gebruikt. Nu kun je العربية als taal kiezen en wordt elk scherm van rechts naar links gelezen. Notities, namen en andere dingen die je schrijft behouden de richting van de taal waarin je ze hebt geschreven.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Tot nu toe liet Monica je twee personen twee keer op dezelfde manier koppelen, bijvoorbeeld Jim als vriend van Pam en daarna Pam als vriendin van Jim, en op beide contactpagina’s stond de vriendschap dan dubbel. Nu weigert Monica de tweede koppeling en meldt ze dat de twee personen al op deze manier gekoppeld zijn, of je die nu toevoegt op een contactpagina, via de API of via een assistent. Een import laat zo’n koppeling weg en noemt de reden in het rapport.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Tot nu toe kon een contact dat via een app of een gesynchroniseerd apparaat is toegevoegd, buiten de zoekresultaten blijven totdat je het bewerkte, zodat het nooit verscheen als je ernaar zocht.\n\nNu wordt elk contact geïndexeerd zodra het wordt aangemaakt en verschijnt het meteen in de zoekresultaten.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Tot nu toe bleef een contact op het sjabloon staan waarmee het was aangemaakt, en niets op de pagina liet toe het op een ander sjabloon te zetten. Nu kun je met het paneel Sjabloon bij Contact bewerken een ander sjabloon kiezen, of een andere versie van het sjabloon dat het gebruikt. Voordat er iets verandert, toont Monica welke antwoorden naar Ongebruikte antwoorden gaan, welke terugkomen en welke herinneringen stoppen of weer starten. Niets van wat je schreef wordt verwijderd, en je kunt op elk moment terugschakelen.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Tot nu toe stopte een duur bij 100.000 minuten, ongeveer 69 dagen, en werd die altijd als een aantal minuten getoond. Nu kan een duur tot een jaar lopen en leest hij zoals je het zelf zou zeggen: 90 minuten wordt getoond als 1 uur 30 minuten en drie weken als 3 weken. Iets wat terugkomt, zoals een bezoek elke drie maanden, leg je nog steeds het best vast als herinnering.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Tot nu toe verscheen een soort profiel dat je aanmaakte, zoals Auto’s of Recepten, in geen enkele kluis, ook niet nadat het sjabloon was gepubliceerd, en een assistent die er een probeerde toe te voegen kreeg te horen dat het niet bestond. Nu verschijnt een soort profiel in de zijbalk van elke kluis zodra een van de sjablonen is gepubliceerd, en je kunt er meteen profielen aan toevoegen.",
+diff --git a/lang/pl_PL.json b/lang/pl_PL.json
+index 062caa6..63a07e2 100644
+--- a/lang/pl_PL.json
++++ b/lang/pl_PL.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Dane kontaktowe",
+     "Contact sales": "Skontaktuj się z działem sprzedaży",
+     "Contacts": "Kontakty",
++    "Contacts added by an app now appear in search": "Kontakty dodane przez aplikację pojawiają się teraz w wyszukiwaniu",
+     "Contacts already in this vault keep the one they were written on.": "Kontakty, które są już w tym sejfie, zachowują ten, na którym zostały zapisane.",
+     "Contacts and calendar applications": "Aplikacje kontaktów i kalendarza",
+     "Contacts and more": "Kontakty i nie tylko",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Do :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Do tej pory Monica nie mogła być używana po arabsku. Teraz możesz wybrać العربية jako swój język, a każdy ekran czyta się od prawej do lewej. Notatki, nazwy i inne rzeczy, które piszesz, zachowują kierunek języka, w którym je napisałeś.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Dotąd Monica pozwalała dwa razy połączyć dwie osoby w ten sam sposób, na przykład oznaczając, że Jim jest przyjacielem Pam, a potem że Pam jest przyjaciółką Jima, a obie strony kontaktów wymieniały wtedy tę przyjaźń podwójnie. Teraz Monica odrzuca drugie połączenie i informuje, że te dwie osoby są już połączone w ten sposób, niezależnie od tego, czy dodasz je na stronie kontaktu, przez API, czy przez asystenta. Import pomija takie połączenie i podaje przyczynę w swoim raporcie.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Do tej pory kontakt dodany przez aplikację lub zsynchronizowane urządzenie mógł pozostawać poza wynikami wyszukiwania, dopóki nie został edytowany, więc nie pojawiał się podczas wyszukiwania.\n\nTeraz każdy kontakt jest indeksowany od razu po utworzeniu i natychmiast pojawia się w wyszukiwaniu.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Do tej pory kontakt pozostawał przy szablonie, z którym został utworzony, i nic na jego stronie nie pozwalało przenieść go na inny. Teraz panel Szablon w Edytuj kontakt pozwala wybrać inny szablon albo inną wersję tego, którego kontakt używa. Zanim cokolwiek się zmieni, Monica pokazuje odpowiedzi, które trafią do Nieużywanych odpowiedzi, te, które wrócą, oraz przypomnienia, które się zatrzymają lub uruchomią ponownie. Nic, co zostało napisane, nie jest usuwane, a w każdej chwili możesz wrócić.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Do tej pory czas trwania kończył się na 100 000 minut, czyli około 69 dniach, i był zawsze pokazywany jako liczba minut. Teraz czas trwania może sięgać roku i czyta się go tak, jak byś go powiedział: 90 minut jest pokazane jako 1 godzina 30 minut, a trzy tygodnie jako 3 tygodnie. Coś, co wraca, na przykład wizytę co trzy miesiące, nadal najlepiej zapisać jako przypomnienie.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Do tej pory utworzony przez Ciebie rodzaj profilu, taki jak Samochody czy Przepisy, nie pojawiał się w żadnym sejfie, nawet po opublikowaniu jego szablonu, a asystent próbujący go dodać słyszał, że nie istnieje. Teraz rodzaj profilu pojawia się na pasku bocznym każdego sejfu, gdy tylko zostanie opublikowany jeden z jego szablonów, i możesz od razu dodawać do niego profile.",
+diff --git a/lang/pt_BR.json b/lang/pt_BR.json
+index ef5e10c..921f4c0 100644
+--- a/lang/pt_BR.json
++++ b/lang/pt_BR.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Dados de contato",
+     "Contact sales": "Falar com vendas",
+     "Contacts": "Contatos",
++    "Contacts added by an app now appear in search": "Os contatos adicionados por um aplicativo agora aparecem na busca",
+     "Contacts already in this vault keep the one they were written on.": "Os contatos que já estão neste cofre mantêm aquele com que foram escritos.",
+     "Contacts and calendar applications": "Aplicativos de contatos e de calendário",
+     "Contacts and more": "Contatos e mais",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Até :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Até agora, o Monica não podia ser usado em árabe. Agora você pode escolher العربية como seu idioma, e cada tela é lida da direita para a esquerda. Notas, nomes e outras coisas que você escreve mantêm a direção do idioma em que foram escritas.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Até agora, o Monica deixava você vincular duas pessoas da mesma forma duas vezes, por exemplo marcando Jim como amigo de Pam e depois Pam como amiga de Jim, e as duas páginas de contato passavam a listar a amizade em duplicidade. Agora o Monica recusa o segundo vínculo e informa que as duas pessoas já estão vinculadas desta forma, seja você adicionando em uma página de contato, pela API ou por um assistente. Uma importação deixa esse vínculo de fora e explica o motivo em seu relatório.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Até agora, um contato adicionado por meio de um aplicativo ou de um dispositivo sincronizado podia ficar fora dos resultados de busca até você editá-lo, de modo que nunca aparecia quando você o procurava.\n\nAgora, cada contato é indexado assim que é criado e aparece na busca imediatamente.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Até agora, um contato ficava no modelo com que foi criado, e nada na sua página permitia passá-lo para outro. Agora, o painel Modelo de Editar contato permite que você escolha outro modelo, ou outra versão do que ele usa. Antes de mudar qualquer coisa, o Monica mostra as respostas que vão para Respostas sem uso, as que voltam e os lembretes que vão parar ou voltar a funcionar. Nada do que você escreveu é excluído, e você pode voltar atrás a qualquer momento.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Até agora, uma duração parava em 100.000 minutos, cerca de 69 dias, e sempre aparecia como um número de minutos. Agora uma duração pode chegar a um ano e é lida como você diria: 90 minutos aparecem como 1 hora e 30 minutos, e três semanas como 3 semanas. Algo que se repete, como uma visita a cada três meses, continua sendo melhor registrar como um lembrete.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Até agora, um tipo de perfil que você criava, como Carros ou Receitas, não aparecia em nenhum cofre, mesmo depois de o modelo ser publicado, e um assistente que tentava adicionar um recebia a resposta de que ele não existia. Agora um tipo de perfil aparece na barra lateral de todos os cofres assim que um de seus modelos é publicado, e você pode adicionar perfis a ele imediatamente.",
+diff --git a/lang/pt_PT.json b/lang/pt_PT.json
+index c855b14..6e773d7 100644
+--- a/lang/pt_PT.json
++++ b/lang/pt_PT.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Dados de contacto",
+     "Contact sales": "Falar com as vendas",
+     "Contacts": "Contactos",
++    "Contacts added by an app now appear in search": "Os contactos adicionados por uma aplicação aparecem agora na pesquisa",
+     "Contacts already in this vault keep the one they were written on.": "Os contactos que já estão neste cofre mantêm aquele com que foram escritos.",
+     "Contacts and calendar applications": "Aplicações de contactos e de calendário",
+     "Contacts and more": "Contactos e mais",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Até :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Até agora, o Monica não podia ser usado em árabe. Agora pode escolher العربية como idioma, e cada ecrã lê-se da direita para a esquerda. As notas, os nomes e outras coisas que escreve mantêm a direção do idioma em que as escreveu.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Até agora, o Monica deixava ligar duas pessoas da mesma forma duas vezes, por exemplo marcando o Jim como amigo da Pam e depois a Pam como amiga do Jim, e as duas páginas de contacto passavam a listar a amizade em duplicado. Agora o Monica recusa a segunda ligação e indica que as duas pessoas já estão ligadas desta forma, quer a adicione numa página de contacto, através da API ou através de um assistente. Uma importação deixa de fora essa ligação e explica o motivo no seu relatório.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Até agora, um contacto adicionado através de uma aplicação ou de um dispositivo sincronizado podia ficar fora dos resultados de pesquisa até o editar, pelo que nunca aparecia quando o procurava.\n\nAgora, cada contacto é indexado assim que é criado e aparece na pesquisa de imediato.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Até agora, um contacto ficava no modelo com que foi criado, e nada na sua página permitia passá-lo para outro. Agora, o painel Modelo de Editar contacto permite-lhe escolher outro modelo, ou outra versão do que usa. Antes de mudar o que quer que seja, o Monica mostra-lhe as respostas que passarão para Respostas por usar, as que voltarão e os lembretes que pararão ou voltarão a funcionar. Nada do que escreveu é eliminado, e pode voltar atrás a qualquer momento.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Até agora, uma duração parava nos 100 000 minutos, cerca de 69 dias, e era sempre mostrada como um número de minutos. Agora, uma duração pode chegar a um ano e lê-se como diria: 90 minutos aparecem como 1 hora e 30 minutos, e três semanas como 3 semanas. Algo que se repete, como uma visita de três em três meses, continua a ser melhor registar como um lembrete.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Até agora, um tipo de perfil que criava, como Automóveis ou Receitas, não aparecia em nenhum cofre, mesmo depois de o modelo ser publicado, e a um assistente que tentava adicionar um era dito que não existia. Agora um tipo de perfil aparece na barra lateral de todos os cofres assim que um dos seus modelos é publicado, e pode adicionar-lhe perfis de imediato.",
+diff --git a/lang/ru_RU.json b/lang/ru_RU.json
+index 7ee55a9..9889084 100644
+--- a/lang/ru_RU.json
++++ b/lang/ru_RU.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Контактная информация",
+     "Contact sales": "Связаться с отделом продаж",
+     "Contacts": "Контакты",
++    "Contacts added by an app now appear in search": "Контакты, добавленные приложением, теперь появляются в поиске",
+     "Contacts already in this vault keep the one they were written on.": "Контакты, уже добавленные в это хранилище, сохраняют тот шаблон, по которому были созданы.",
+     "Contacts and calendar applications": "Приложения контактов и календаря",
+     "Contacts and more": "Контакты и не только",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "До :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Раньше Monica нельзя было использовать на арабском. Теперь можно выбрать العربية как язык, и каждый экран читается справа налево. Заметки, имена и другие тексты, которые вы пишете, сохраняют направление того языка, на котором они написаны.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Раньше Monica позволяла дважды связать двух людей одним и тем же образом, например отметить Jim как друга Pam, а затем Pam как подругу Jim, и на обеих страницах контактов дружба тогда значилась дважды. Теперь Monica отказывает во втором связывании и сообщает, что эти два человека уже связаны таким образом, независимо от того, добавляете ли вы его на странице контакта, через API или через ассистента. Импорт пропускает такую связь и объясняет причину в своём отчёте.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Раньше контакт, добавленный через приложение или синхронизированное устройство, мог оставаться вне результатов поиска, пока вы его не отредактировали, поэтому при поиске он не появлялся.\n\nТеперь каждый контакт индексируется сразу после создания и появляется в поиске сразу же.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Раньше контакт оставался на шаблоне, с которым был создан, и ничто на его странице не позволяло перевести его на другой. Теперь панель Шаблон на экране Изменить контакт позволяет выбрать другой шаблон или другую версию того, который контакт уже использует. Перед любым изменением Monica показывает ответы, которые попадут в Неиспользуемые ответы, те, что вернутся, и напоминания, которые остановятся или запустятся снова. Ничего из записанного вами не удаляется, и вы можете вернуться в любой момент.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Раньше продолжительность ограничивалась 100 000 минут, примерно 69 днями, и всегда показывалась числом минут. Теперь продолжительность может достигать года и читается так, как вы бы сказали сами: 90 минут отображается как 1 час 30 минут, а три недели как 3 недели. То, что повторяется, например визит раз в три месяца, по-прежнему лучше записывать как напоминание.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Раньше созданный вами вид профилей, например Автомобили или Рецепты, не появлялся ни в одном хранилище, даже после публикации его шаблона, а ассистенту, пытавшемуся добавить такой профиль, отвечали, что его не существует. Теперь вид профилей появляется на боковой панели каждого хранилища, как только опубликован один из его шаблонов, и вы можете сразу добавлять в него профили.",
+diff --git a/lang/si_LK.json b/lang/si_LK.json
+index ef480c8..affefc7 100644
+--- a/lang/si_LK.json
++++ b/lang/si_LK.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "සම්බන්ධතා තොරතුරු",
+     "Contact sales": "විකුණුම් අංශය අමතන්න",
+     "Contacts": "සම්බන්ධතා",
++    "Contacts added by an app now appear in search": "යෙදුමක් එක් කළ සම්බන්ධතා දැන් සෙවීමේ පෙනේ",
+     "Contacts already in this vault keep the one they were written on.": "මෙම සුරක්ෂිතාගාරයේ දැනටමත් ඇති සම්බන්ධතා තමන් ලියූ එකම රඳවා ගනී.",
+     "Contacts and calendar applications": "සම්බන්ධතා සහ දින දර්ශන යෙදුම්",
+     "Contacts and more": "සම්බන්ධතා සහ තවත්",
+@@ -5853,6 +5854,7 @@
+     "Until :period": ":period දක්වා",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "මෙතෙක් Monica අරාබි භාෂාවෙන් භාවිත කළ නොහැකි විය. දැන් ඔබට ඔබේ භාෂාව ලෙස العربية තෝරාගත හැකි අතර, සෑම තිරයක්ම දකුණේ සිට වමට කියවේ. සටහන්, නම් සහ ඔබ ලියන වෙනත් දේවල්, ඔබ ඒවා ලියූ භාෂාවේ දිශාව රඳවා ගනී.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "මෙතෙක් Monica හි පුද්ගලයන් දෙදෙනෙකු එකම ආකාරයෙන් දෙවරක් සම්බන්ධ කළ හැකි විය, උදාහරණයක් ලෙස Jim ව Pam ගේ මිතුරා ලෙසත් පසුව Pam ව Jim ගේ මිතුරා ලෙසත් සලකුණු කිරීම, එවිට සම්බන්ධතා පිටු දෙකේම එම මිත්‍රත්වය දෙවරක් දිස් විය. දැන් ඔබ එය සම්බන්ධතා පිටුවකින්, API හරහා හෝ සහායකයෙකු හරහා එක් කළත්, Monica දෙවන සම්බන්ධය ප්‍රතික්ෂේප කර මෙම පුද්ගලයන් දෙදෙනා දැනටමත් මේ ආකාරයෙන් බැඳී ඇති බව පවසයි. ආනයනයක් එවැනි සම්බන්ධයක් ඉවත් කර එහි වාර්තාවේ හේතුව දක්වයි.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "මෙතෙක්, යෙදුමක් හෝ සමමුහුර්ත කළ උපාංගයක් හරහා එක් කළ සම්බන්ධතාවක්, ඔබ එය සංස්කරණය කරන තුරු සෙවුම් ප්‍රතිඵලවලින් බැහැරව පැවතිය හැකි වූ නිසා, ඔබ එය සෙවූ විට කිසිදා නොපෙනුණි.\n\nදැන් සෑම සම්බන්ධතාවක්ම සෑදූ වහාම සුචිගත වන අතර වහාම සෙවීමේ පෙනේ.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "මෙතෙක් සම්බන්ධතාවක් එය සෑදූ අච්චුවේම පැවතුණු අතර, එහි පිටුවෙන් වෙනත් අච්චුවකට ගෙන යාමට ක්‍රමයක් නොවීය. දැන් **සම්බන්ධතාව සංස්කරණය කරන්න** හි **අච්චුව** පුවරුවෙන් ඔබට වෙනත් අච්චුවක්, හෝ භාවිත කරන අච්චුවේ වෙනත් අනුවාදයක් තෝරා ගත හැක. යමක් වෙනස් වීමට පෙර, Monica භාවිත නොකළ පිළිතුරු වෙත යන පිළිතුරු, නැවත පැමිණෙන ඒවා, සහ නතර වන හෝ නැවත ආරම්භ වන සිහිකැඳවීම් පෙන්වයි. ඔබ ලියූ කිසිවක් මැකෙන්නේ නැත, ඔබට ඕනෑම වේලාවක නැවත මාරු විය හැක.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "මෙතෙක්, කාල සීමාවක් නතර වූයේ මිනිත්තු 100,000 කදී, එනම් දින 69 ක් පමණ, එය සැමවිටම මිනිත්තු ගණනක් ලෙස පෙන්වන ලදී. දැන් කාල සීමාවක් වසරක් දක්වා දිගු විය හැකි අතර, එය ඔබ කියන ආකාරයටම පෙන්වයි: මිනිත්තු 90 ක් පැය 1 මිනිත්තු 30 ක් ලෙසත්, සති තුනක් සති 3 ක් ලෙසත් පෙන්වයි. මාස තුනකට වරක් පැමිණීම වැනි නැවත නැවත සිදුවන දෙයක් සිහිකැඳවීමක් ලෙස සටහන් කිරීම තවමත් වඩා හොඳය.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "මෙතෙක් ඔබ සාදන පැතිකඩ වර්ගයක්, එනම් මෝටර් රථ හෝ වට්ටෝරු වැනි, එහි අච්චුව ප්‍රකාශයට පත් කළ පසුවත් කිසිදු සුරක්ෂිතාගාරයක නොපෙනුණි, එකක් එක් කිරීමට උත්සාහ කළ සහායකයාට එය නොපවතින බව පැවසිණි. දැන් පැතිකඩ වර්ගයක අච්චුවක් ප්‍රකාශයට පත් වූ විගස එය සෑම සුරක්ෂිතාගාරයකම පැති තීරුවේ පෙනෙන අතර, ඔබට එයට වහාම පැතිකඩ එක් කළ හැක.",
+diff --git a/lang/sv_SE.json b/lang/sv_SE.json
+index a2c76f7..3820d99 100644
+--- a/lang/sv_SE.json
++++ b/lang/sv_SE.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Kontaktuppgifter",
+     "Contact sales": "Kontakta försäljningen",
+     "Contacts": "Kontakter",
++    "Contacts added by an app now appear in search": "Kontakter som läggs till av en app visas nu i sökningen",
+     "Contacts already in this vault keep the one they were written on.": "Kontakter som redan finns i valvet behåller den de skrevs på.",
+     "Contacts and calendar applications": "Kontakt- och kalenderappar",
+     "Contacts and more": "Kontakter med mera",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Till :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Hittills har Monica inte kunnat användas på arabiska. Nu kan du välja العربية som språk, och varje skärm läses från höger till vänster. Anteckningar, namn och annat du skriver behåller riktningen på det språk du skrev dem på.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Tidigare lät Monica dig länka två personer på samma sätt två gånger, till exempel genom att markera Jim som Pams vän och sedan Pam som Jims vän, och båda kontaktsidorna listade då vänskapen två gånger. Nu avvisar Monica den andra länken och säger att de två personerna redan är länkade på det här sättet, oavsett om du lägger till den på en kontaktsida, via API:et eller via en assistent. En import utelämnar en sådan länk och förklarar varför i sin rapport.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Fram till nu kunde en kontakt som lagts till via en app eller en synkroniserad enhet hamna utanför sökresultaten tills du redigerade den, så den aldrig dök upp när du sökte efter den.\n\nNu indexeras varje kontakt så snart den skapas och visas i sökningen direkt.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Hittills stannade en kontakt på den mall den skapades med, och inget på dess sida lät dig flytta den till en annan. Nu låter panelen Mall på Redigera kontakt dig välja en annan mall, eller en annan version av den som kontakten använder. Innan något ändras visar Monica de svar som hamnar i Oanvända svar, de som kommer tillbaka och de påminnelser som stoppas eller startar igen. Inget du har skrivit raderas, och du kan byta tillbaka när som helst.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Tidigare slutade en varaktighet vid 100 000 minuter, ungefär 69 dagar, och visades alltid som ett antal minuter. Nu kan en varaktighet vara upp till ett år, och den läses som du skulle säga den: 90 minuter visas som 1 timme 30 minuter, och tre veckor som 3 veckor. Något som återkommer, till exempel ett besök var tredje månad, registrerar du fortfarande bäst som en påminnelse.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Tidigare dök en sorts profil som du skapade, som Bilar eller Recept, inte upp i något valv, inte ens när dess mall hade publicerats, och en assistent som försökte lägga till en fick veta att den inte fanns. Nu visas en sorts profil i sidofältet i alla valv så snart en av dess mallar har publicerats, och du kan lägga till profiler i den direkt.",
+diff --git a/lang/ta_IN.json b/lang/ta_IN.json
+index 56ae578..8085e5c 100644
+--- a/lang/ta_IN.json
++++ b/lang/ta_IN.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "தொடர்பு தகவல்",
+     "Contact sales": "விற்பனைக் குழுவைத் தொடர்புகொள்ளவும்",
+     "Contacts": "தொடர்புகள்",
++    "Contacts added by an app now appear in search": "செயலி மூலம் சேர்க்கப்படும் தொடர்புகள் இப்போது தேடலில் தோன்றும்",
+     "Contacts already in this vault keep the one they were written on.": "இந்தப் பெட்டகத்தில் ஏற்கெனவே உள்ள தொடர்புகள், தாம் எழுதப்பட்டதையே தக்கவைக்கின்றன.",
+     "Contacts and calendar applications": "தொடர்பு மற்றும் நாட்காட்டி பயன்பாடுகள்",
+     "Contacts and more": "தொடர்புகளும் பிறவும்",
+@@ -5853,6 +5854,7 @@
+     "Until :period": ":period வரை",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "இதுவரை Monica-வை அரபு மொழியில் பயன்படுத்த முடியவில்லை. இப்போது உங்கள் மொழியாக العربية-ஐத் தேர்ந்தெடுக்கலாம், ஒவ்வொரு திரையும் வலமிருந்து இடமாகப் படிக்கப்படும். குறிப்புகள், பெயர்கள் மற்றும் நீங்கள் எழுதும் பிற விஷயங்கள், நீங்கள் எழுதிய மொழியின் திசையையே கொண்டிருக்கும்.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "இதுவரை Monica-வில் இருவரை ஒரே விதத்தில் இரண்டு முறை இணைக்க முடிந்தது, உதாரணமாக Jim-ஐ Pam-இன் நண்பராகவும் பிறகு Pam-ஐ Jim-இன் நண்பராகவும் குறிப்பது, அப்போது இரண்டு தொடர்புப் பக்கங்களிலும் அந்த நட்பு இரு முறை காட்டப்பட்டது. இனி Monica இரண்டாவது இணைப்பை மறுத்து, இந்த இருவரும் ஏற்கெனவே இந்த உறவில் இணைக்கப்பட்டுள்ளனர் என்று தெரிவிக்கும், நீங்கள் அதைத் தொடர்புப் பக்கத்திலோ, API மூலமோ, உதவியாளர் மூலமோ சேர்த்தாலும். இறக்குமதி அத்தகைய இணைப்பைத் தவிர்த்து, அதன் அறிக்கையில் காரணத்தைக் கூறும்.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "இதுவரை, ஒரு செயலி அல்லது ஒத்திசைக்கப்பட்ட சாதனம் வழியாகச் சேர்க்கப்பட்ட தொடர்பு, நீங்கள் அதைத் திருத்தும் வரை தேடல் முடிவுகளில் இடம்பெறாமல் இருக்கக்கூடும், எனவே அதைத் தேடும்போது அது ஒருபோதும் தோன்றாது.\n\nஇப்போது ஒவ்வொரு தொடர்பும் உருவாக்கப்படும்போதே அட்டவணைப்படுத்தப்பட்டு உடனே தேடலில் தோன்றும்.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "இதுவரை ஒரு தொடர்பு உருவாக்கப்பட்ட வார்ப்புருவிலேயே இருந்தது; அதன் பக்கத்தில் வேறு வார்ப்புருவுக்கு மாற்ற வழி இல்லை. இப்போது **தொடர்பைத் திருத்து** பக்கத்தின் **வார்ப்புரு** பலகத்தில் வேறு வார்ப்புருவை, அல்லது பயன்படுத்தும் வார்ப்புருவின் வேறு பதிப்பைத் தேர்ந்தெடுக்கலாம். எதுவும் மாறுவதற்கு முன், பயனிலா விடைகளுக்குச் செல்லும் விடைகள், திரும்பி வரும் விடைகள், நிற்கும் அல்லது மீண்டும் தொடங்கும் நினைவூட்டல்கள் ஆகியவற்றை Monica காட்டுகிறது. நீங்கள் எழுதியது எதுவும் நீக்கப்படாது; எப்போது வேண்டுமானாலும் மீண்டும் மாறலாம்.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "இதுவரை, ஒரு கால அளவு 100,000 நிமிடங்களில், அதாவது சுமார் 69 நாட்களில் நின்றுவிட்டது, எப்போதும் நிமிடங்களின் எண்ணிக்கையாகவே காட்டப்பட்டது. இப்போது ஒரு கால அளவு ஓராண்டு வரை நீடிக்கலாம், நீங்கள் சொல்வதுபோலவே அது காட்டப்படும்: 90 நிமிடங்கள் 1 மணிநேரம் 30 நிமிடங்களாகவும், மூன்று வாரங்கள் 3 வாரங்களாகவும் காட்டப்படும். மூன்று மாதங்களுக்கு ஒருமுறை வருகை போன்று மீண்டும் மீண்டும் நடப்பதை நினைவூட்டலாகப் பதிவு செய்வதே இன்னும் சிறந்தது.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "இதுவரை நீங்கள் உருவாக்கிய சுயவிவர வகை, கார்கள் அல்லது சமையல் குறிப்புகள் போன்றது, அதன் வார்ப்புரு வெளியிடப்பட்ட பிறகும் எந்தப் பெட்டகத்திலும் தோன்றவில்லை, அதைச் சேர்க்க முயன்ற உதவியாளருக்கு அது இல்லை என்று சொல்லப்பட்டது. இப்போது ஒரு சுயவிவர வகையின் வார்ப்புருக்களில் ஒன்று வெளியிடப்பட்டவுடனே அது ஒவ்வொரு பெட்டகத்தின் பக்கப்பட்டியிலும் தோன்றுகிறது, அதில் உடனே சுயவிவரங்களைச் சேர்க்கலாம்.",
+diff --git a/lang/th_TH.json b/lang/th_TH.json
+index db9efd3..6808de7 100644
+--- a/lang/th_TH.json
++++ b/lang/th_TH.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "ข้อมูลการติดต่อ",
+     "Contact sales": "ติดต่อฝ่ายขาย",
+     "Contacts": "ผู้ติดต่อ",
++    "Contacts added by an app now appear in search": "ผู้ติดต่อที่แอปเพิ่มจะปรากฏในการค้นหาแล้ว",
+     "Contacts already in this vault keep the one they were written on.": "ผู้ติดต่อที่อยู่ในห้องนิรภัยนี้แล้วจะยังใช้เทมเพลตที่ถูกบันทึกไว้ตอนแรก",
+     "Contacts and calendar applications": "แอปผู้ติดต่อและปฏิทิน",
+     "Contacts and more": "ผู้ติดต่อและอื่น ๆ",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "จนถึง :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "ที่ผ่านมา Monica ไม่สามารถใช้งานเป็นภาษาอาหรับได้ ตอนนี้คุณเลือก العربية เป็นภาษาของคุณได้ และทุกหน้าจอจะอ่านจากขวาไปซ้าย บันทึก ชื่อ และสิ่งอื่นที่คุณเขียนจะคงทิศทางของภาษาที่คุณใช้เขียนไว้",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "ก่อนหน้านี้ Monica ให้เชื่อมโยงคนสองคนด้วยวิธีเดียวกันได้สองครั้ง เช่น ระบุว่า Jim เป็นเพื่อนของ Pam แล้วระบุว่า Pam เป็นเพื่อนของ Jim ทำให้หน้าผู้ติดต่อทั้งสองหน้าแสดงมิตรภาพนี้สองครั้ง ตอนนี้ Monica จะปฏิเสธการเชื่อมโยงครั้งที่สองและแจ้งว่าคนสองคนนี้เชื่อมโยงกันด้วยความสัมพันธ์นี้อยู่แล้ว ไม่ว่าคุณจะเพิ่มจากหน้าผู้ติดต่อ ผ่าน API หรือผ่านผู้ช่วย การนำเข้าจะข้ามการเชื่อมโยงเช่นนี้และระบุเหตุผลไว้ในรายงาน",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "ก่อนหน้านี้ ผู้ติดต่อที่เพิ่มผ่านแอปหรืออุปกรณ์ที่ซิงค์แล้วอาจไม่อยู่ในผลการค้นหาจนกว่าคุณจะแก้ไข จึงไม่เคยปรากฏเมื่อคุณค้นหา\n\nตอนนี้ผู้ติดต่อทุกคนจะถูกจัดทำดัชนีทันทีที่สร้างขึ้นและปรากฏในการค้นหาทันที",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "ที่ผ่านมา ผู้ติดต่อจะอยู่กับเทมเพลตที่ใช้ตอนสร้างตลอด และไม่มีสิ่งใดในหน้าของผู้ติดต่อที่ให้ย้ายไปยังเทมเพลตอื่นได้ ตอนนี้แผง **เทมเพลต** ที่ **แก้ไขผู้ติดต่อ** ให้คุณเลือกเทมเพลตอื่น หรือรุ่นอื่นของเทมเพลตที่ใช้อยู่ได้ ก่อนมีอะไรเปลี่ยน Monica จะแสดงคำตอบที่จะไปอยู่ในคำตอบที่ไม่ได้ใช้ คำตอบที่จะกลับมา และการเตือนที่จะหยุดหรือเริ่มอีกครั้ง ไม่มีสิ่งที่คุณเขียนไว้ถูกลบ และคุณเปลี่ยนกลับได้ทุกเมื่อ",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "ก่อนหน้านี้ ระยะเวลายาวได้สูงสุด 100,000 นาที หรือประมาณ 69 วัน และแสดงเป็นจำนวนนาทีเสมอ ตอนนี้ระยะเวลายาวได้ถึงหนึ่งปี และแสดงอย่างที่คุณพูดกัน เช่น 90 นาทีแสดงเป็น 1 ชั่วโมง 30 นาที และสามสัปดาห์แสดงเป็น 3 สัปดาห์ ส่วนสิ่งที่เกิดซ้ำ เช่น การไปเยี่ยมทุกสามเดือน ยังคงบันทึกเป็นการเตือนได้ดีกว่า",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "ก่อนหน้านี้ โปรไฟล์ชนิดที่คุณสร้าง เช่น รถยนต์หรือสูตรอาหาร ไม่เคยแสดงในห้องนิรภัยใดเลย แม้เผยแพร่เทมเพลตแล้ว และผู้ช่วยที่พยายามเพิ่มจะได้รับแจ้งว่าไม่มีอยู่ ตอนนี้โปรไฟล์ชนิดหนึ่งจะแสดงในแถบด้านข้างของห้องนิรภัยทุกห้องทันทีที่เผยแพร่เทมเพลตของมันอย่างน้อยหนึ่งรายการ และคุณเพิ่มโปรไฟล์ลงในชนิดนั้นได้ทันที",
+diff --git a/lang/tr_TR.json b/lang/tr_TR.json
+index 59e3add..060c245 100644
+--- a/lang/tr_TR.json
++++ b/lang/tr_TR.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "İletişim bilgileri",
+     "Contact sales": "Satışla iletişime geçin",
+     "Contacts": "Kişiler",
++    "Contacts added by an app now appear in search": "Bir uygulama tarafından eklenen kişiler artık aramada görünüyor",
+     "Contacts already in this vault keep the one they were written on.": "Bu kasada zaten bulunan kişiler, yazıldıkları sürümü korur.",
+     "Contacts and calendar applications": "Kişiler ve takvim uygulamaları",
+     "Contacts and more": "Kişiler ve daha fazlası",
+@@ -5853,6 +5854,7 @@
+     "Until :period": ":period tarihine kadar",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Şimdiye kadar Monica Arapça kullanılamıyordu. Artık dil olarak العربية seçebilirsiniz ve her ekran sağdan sola okunur. Notlar, adlar ve yazdığınız diğer şeyler, yazdığınız dilin yönünü korur.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Şimdiye kadar Monica, iki kişiyi aynı şekilde iki kez bağlamanıza izin veriyordu; örneğin Jim’i Pam’in arkadaşı, ardından Pam’i Jim’in arkadaşı olarak işaretlediğinizde her iki kişinin sayfası da arkadaşlığı iki kez listeliyordu. Artık Monica ikinci bağlantıyı reddediyor ve iki kişinin zaten bu şekilde bağlı olduğunu söylüyor; bunu ister bir kişi sayfasından, ister API üzerinden, ister bir asistan aracılığıyla ekleyin. İçe aktarma böyle bir bağlantıyı dışarıda bırakır ve nedenini raporunda belirtir.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Şimdiye kadar bir uygulama veya eşitlenmiş bir cihaz aracılığıyla eklenen bir kişi, siz onu düzenleyene kadar arama sonuçlarının dışında kalabiliyordu, bu yüzden onu aradığınızda hiç görünmüyordu.\n\nArtık her kişi oluşturulur oluşturulmaz dizine eklenir ve aramada hemen görünür.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Şimdiye kadar bir kişi oluşturulduğu şablonda kalıyordu ve sayfasında onu başka bir şablona geçirmeye yarayan hiçbir şey yoktu. Artık Kişiyi düzenle ekranındaki Şablon paneli, başka bir şablon ya da kullandığı şablonun başka bir sürümünü seçmenizi sağlar. Bir şey değişmeden önce Monica, Kullanılmayan yanıtlar bölümüne gidecek yanıtları, geri gelecek yanıtları ve duracak ya da yeniden başlayacak hatırlatıcıları size gösterir. Yazdığınız hiçbir şey silinmez ve istediğiniz zaman geri dönebilirsiniz.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Şimdiye kadar bir süre 100.000 dakikada, yani yaklaşık 69 günde duruyordu ve her zaman dakika sayısı olarak gösteriliyordu. Artık bir süre bir yıla kadar uzayabiliyor ve söyleyeceğiniz gibi okunuyor: 90 dakika 1 saat 30 dakika, üç hafta ise 3 hafta olarak gösteriliyor. Üç ayda bir yapılan ziyaret gibi tekrar eden bir şeyi yine de hatırlatıcı olarak kaydetmek en iyisidir.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Şimdiye kadar oluşturduğunuz bir profil türü, örneğin Arabalar veya Tarifler, şablonu yayımlandıktan sonra bile hiçbir kasada görünmüyordu ve bir tane eklemeye çalışan bir asistana bunun var olmadığı söyleniyordu. Artık bir profil türü, şablonlarından biri yayımlanır yayımlanmaz her kasanın kenar çubuğunda görünüyor ve hemen profil ekleyebilirsiniz.",
+diff --git a/lang/uz_UZ.json b/lang/uz_UZ.json
+index baeec20..47a63b3 100644
+--- a/lang/uz_UZ.json
++++ b/lang/uz_UZ.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Kontakt maʻlumotlari",
+     "Contact sales": "Savdo bo‘limi bilan bog‘lanish",
+     "Contacts": "Kontaktlar",
++    "Contacts added by an app now appear in search": "Ilova qoʻshgan kontaktlar endi qidiruvda koʻrinadi",
+     "Contacts already in this vault keep the one they were written on.": "Bu seyfda allaqachon boʻlgan kontaktlar oʻzlari yozilgan versiyani saqlaydi.",
+     "Contacts and calendar applications": "Kontaktlar va kalendar ilovalari",
+     "Contacts and more": "Kontaktlar va boshqalar",
+@@ -5853,6 +5854,7 @@
+     "Until :period": ":period gacha",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Hozirgacha Monicadan arab tilida foydalanib boʻlmasdi. Endi til sifatida العربية ni tanlashingiz mumkin, va har bir ekran oʻngdan chapga oʻqiladi. Qaydlar, ismlar va siz yozadigan boshqa narsalar ularni yozgan tilingiz yoʻnalishini saqlaydi.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Hozirgacha Monica ikki kishini bir xil usulda ikki marta bogʻlashga imkon berardi, masalan Jimni Pamning doʻsti, keyin Pamni Jimning doʻsti deb belgilash, shunda ikkala kontakt sahifasida ham bu doʻstlik ikki marta koʻrinardi. Endi Monica ikkinchi bogʻlanishni rad etadi va bu ikki kishi allaqachon shu munosabat bilan bogʻlangani haqida xabar beradi, uni kontakt sahifasida, API orqali yoki yordamchi orqali qoʻshishingizdan qat’i nazar. Import bunday bogʻlanishni qoldirib ketadi va hisobotida sababini aytadi.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Hozirgacha ilova yoki sinxronlanadigan qurilma orqali qoʻshilgan kontakt, uni tahrir qilmaguningizcha, qidiruv natijalaridan chetda qolishi mumkin edi, shuning uchun uni qidirganingizda hech qachon koʻrinmasdi.\n\nEndi har bir kontakt yaratilishi bilanoq indekslanadi va darhol qidiruvda koʻrinadi.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Hozirgacha kontakt yaratilgan shablonida qolar edi va uning sahifasida uni boshqasiga oʻtkazish imkoni yoʻq edi. Endi **Kontaktni tahrirlash** sahifasidagi **Shablon** panelida boshqa shablonni yoki foydalanilayotgan shablonning boshqa versiyasini tanlashingiz mumkin. Biror narsa oʻzgarishidan oldin Monica Ishlatilmagan javoblarga tushadigan javoblarni, qaytadigan javoblarni hamda toʻxtaydigan yoki yana ishga tushadigan eslatmalarni koʻrsatadi. Siz yozgan hech narsa oʻchirilmaydi va istalgan vaqtda qaytishingiz mumkin.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Hozirgacha davomiylik 100 000 daqiqada, taxminan 69 kunda tugardi va har doim daqiqalar soni sifatida koʻrsatilardi. Endi davomiylik bir yilgacha boʻlishi mumkin va u siz aytganingizdek oʻqiladi: 90 daqiqa 1 soat 30 daqiqa, uch hafta esa 3 hafta sifatida koʻrsatiladi. Har uch oyda bir tashrif kabi takrorlanadigan narsani esa hamon eslatma sifatida yozib qoʻygan yaxshi.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Hozirgacha siz yaratgan profil turi, masalan, Avtomobillar yoki Retseptlar, shabloni eʼlon qilingandan keyin ham hech bir seyfda koʻrinmasdi, uni qoʻshmoqchi boʻlgan yordamchiga esa u mavjud emasligi aytilardi. Endi profil turi shablonlaridan biri eʼlon qilinishi bilanoq har bir seyfning yon panelida koʻrinadi va unga darhol profillar qoʻshishingiz mumkin.",
+diff --git a/lang/vi_VN.json b/lang/vi_VN.json
+index 1035782..a3de064 100644
+--- a/lang/vi_VN.json
++++ b/lang/vi_VN.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "Thông tin liên hệ",
+     "Contact sales": "Liên hệ bộ phận kinh doanh",
+     "Contacts": "Liên hệ",
++    "Contacts added by an app now appear in search": "Liên hệ do ứng dụng thêm giờ xuất hiện trong tìm kiếm",
+     "Contacts already in this vault keep the one they were written on.": "Những liên hệ đã có trong kho này thì giữ mẫu mà chúng được ghi theo.",
+     "Contacts and calendar applications": "Ứng dụng liên hệ và lịch",
+     "Contacts and more": "Liên hệ và hơn nữa",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "Đến :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "Trước đây, Monica không thể dùng bằng tiếng Ả Rập. Giờ bạn có thể chọn العربية làm ngôn ngữ, và mọi màn hình đều đọc từ phải sang trái. Ghi chú, tên và những thứ khác bạn viết vẫn giữ hướng của ngôn ngữ bạn đã viết.",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "Trước đây, Monica cho phép liên kết hai người theo cùng một cách hai lần, chẳng hạn đánh dấu Jim là bạn của Pam rồi lại đánh dấu Pam là bạn của Jim, và cả hai trang liên hệ khi đó đều liệt kê tình bạn này hai lần. Giờ đây, Monica từ chối liên kết thứ hai và cho biết hai người này đã được liên kết theo quan hệ này, dù bạn thêm nó trên trang liên hệ, qua API hay qua trợ lý. Khi nhập dữ liệu, liên kết như vậy sẽ bị bỏ qua và lý do được nêu trong báo cáo.",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "Trước đây, liên hệ được thêm qua ứng dụng hoặc thiết bị đã đồng bộ có thể nằm ngoài kết quả tìm kiếm cho đến khi bạn chỉnh sửa, nên không bao giờ xuất hiện khi bạn tìm kiếm.\n\nGiờ đây, mọi liên hệ đều được lập chỉ mục ngay khi được tạo và xuất hiện trong tìm kiếm ngay lập tức.",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "Trước đây, một liên hệ giữ nguyên mẫu lúc được tạo, và không có gì trên trang của liên hệ cho phép chuyển nó sang mẫu khác. Giờ đây, bảng **Mẫu** trên **Sửa liên hệ** cho phép bạn chọn mẫu khác, hoặc bản khác của mẫu đang dùng. Trước khi có gì thay đổi, Monica hiển thị các câu trả lời sẽ chuyển sang Câu trả lời bị bỏ không, các câu trả lời sẽ quay lại, và các lời nhắc sẽ dừng hoặc chạy lại. Không gì bạn đã viết bị xóa, và bạn có thể chuyển lại bất cứ lúc nào.",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "Trước đây, thời lượng dừng ở 100.000 phút, khoảng 69 ngày, và luôn được hiển thị bằng số phút. Giờ đây, thời lượng có thể kéo dài tới một năm và được đọc theo cách bạn vẫn nói: 90 phút hiển thị là 1 giờ 30 phút, và ba tuần là 3 tuần. Việc lặp lại, chẳng hạn một lần thăm mỗi ba tháng, vẫn nên ghi lại dưới dạng lời nhắc.",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "Trước đây, một kiểu hồ sơ bạn tạo, như Ô tô hoặc Công thức, không hề xuất hiện trong kho nào, kể cả khi mẫu của nó đã được xuất bản, và trợ lý cố thêm một kiểu sẽ nhận được câu trả lời rằng nó không tồn tại. Giờ đây, một kiểu hồ sơ xuất hiện trong thanh bên của mọi kho ngay khi một trong các mẫu của nó được xuất bản, và bạn có thể thêm hồ sơ vào đó ngay.",
+diff --git a/lang/zh_CN.json b/lang/zh_CN.json
+index 8220546..f264eeb 100644
+--- a/lang/zh_CN.json
++++ b/lang/zh_CN.json
+@@ -1413,6 +1413,7 @@
+     "Contact information": "联系方式",
+     "Contact sales": "联系销售",
+     "Contacts": "联系人",
++    "Contacts added by an app now appear in search": "应用添加的联系人现在会出现在搜索中",
+     "Contacts already in this vault keep the one they were written on.": "此保险库中已有的联系人保持创建时的版本。",
+     "Contacts and calendar applications": "联系人和日历应用",
+     "Contacts and more": "联系人及其他",
+@@ -5853,6 +5854,7 @@
+     "Until :period": "至 :period",
+     "Until now, Monica could not be used in Arabic. Now you can pick العربية as your language, and every screen reads right to left. Notes, names and other things you write keep the direction of the language you wrote them in.": "此前，Monica 无法使用阿拉伯语。现在你可以选择 العربية 作为语言，每个界面都从右向左阅读。备注、名称以及你写下的其他内容，会保持你所用语言的书写方向。",
+     "Until now, Monica let you link two people the same way twice, for instance marking Jim as Pam’s friend and then Pam as Jim’s friend, and both contact pages then listed the friendship twice. Now Monica refuses the second link and says the two people are already linked this way, whether you add it on a contact page, through the API or through an assistant. An import leaves such a link out and says why in its report.": "此前，Monica 允许以同一种方式将两个人关联两次，例如先将 Jim 标记为 Pam 的朋友，再将 Pam 标记为 Jim 的朋友，结果两个联系人页面都会把这段友谊列出两次。现在，无论你是在联系人页面、通过 API 还是通过助手添加，Monica 都会拒绝第二次关联，并提示这两个人已经建立了这种关系。导入时会跳过这类关联，并在报告中说明原因。",
++    "Until now, a contact added through an app or a synced device could stay out of the search results until you edited it, so it never appeared when you searched for it.\n\nNow every contact is indexed as soon as it is created and appears in search straight away.": "此前，通过应用或已同步的设备添加的联系人，在编辑之前可能一直不出现在搜索结果中，因此搜索时始终找不到它。\n\n现在，每个联系人一经创建就会被索引，并立即出现在搜索中。",
+     "Until now, a contact stayed on the template it was created with, and nothing on its page let you move it to another one. Now the Template panel on Edit contact lets you pick another template, or another version of the one it uses. Before anything changes, Monica shows you the answers that will go to Unused answers, the ones that will come back, and the reminders that will stop or start again. Nothing you wrote is deleted, and you can switch back at any time.": "此前，联系人会一直使用创建时的模板，页面上也没有任何方式把它移到另一个模板。现在，你可以在**编辑联系人**的**模板**面板中选择另一个模板，或所用模板的另一个版本。在任何内容改变之前，Monica 会显示将转入“未使用的答案”的答案、将恢复的答案，以及将停止或重新运行的提醒。你写下的内容不会被删除，你随时可以切换回来。",
+     "Until now, a duration stopped at 100,000 minutes, about 69 days, and was always shown as a number of minutes. Now a duration can last up to a year, and it reads the way you would say it: 90 minutes is shown as 1 hour 30 minutes, and three weeks as 3 weeks. Something that comes back, such as a visit every three months, is still best recorded as a reminder.": "以前，时长最多只能到 100,000 分钟，约 69 天，而且总是以分钟数显示。现在时长最长可达一年，并按你平时的说法显示：90 分钟显示为 1 小时 30 分钟，三周显示为 3 周。像每三个月一次的拜访这样会重复出现的事，仍然最适合记录为提醒。",
+     "Until now, a kind of profile you created, such as Cars or Recipes, never appeared in any vault, even once its template was published, and an assistant trying to add one was told it did not exist. Now a kind of profile appears in the sidebar of every vault as soon as one of its templates is published, and you can add profiles to it straight away.": "此前，你创建的档案种类（例如汽车或食谱）即使模板已发布，也不会出现在任何保险库中，尝试添加的助手还会被告知它不存在。现在，档案种类的任一模板一经发布，就会出现在每个保险库的侧边栏中，你可以立即为它添加档案。",
+diff --git a/tests/Unit/Jobs/SendRecordsToSearchTest.php b/tests/Unit/Jobs/SendRecordsToSearchTest.php
+new file mode 100644
+index 0000000..de8bc9e
+--- /dev/null
++++ b/tests/Unit/Jobs/SendRecordsToSearchTest.php
+@@ -0,0 +1,35 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace Tests\Unit\Jobs;
++
++use App\Jobs\SendRecordsToSearch;
++use Illuminate\Database\Eloquent\Collection as EloquentCollection;
++use Laravel\Scout\Jobs\MakeSearchableUniquely;
++use PHPUnit\Framework\Attributes\Test;
++use Tests\TestCase;
++
++class SendRecordsToSearchTest extends TestCase
++{
++    #[Test]
++    public function it_extends_the_unique_scout_job(): void
++    {
++        $job = new SendRecordsToSearch(new EloquentCollection);
++
++        $this->assertInstanceOf(MakeSearchableUniquely::class, $job);
++    }
++
++    #[Test]
++    public function it_waits_for_the_transaction_to_commit_before_being_queued(): void
++    {
++        $job = new SendRecordsToSearch(new EloquentCollection);
++
++        $this->assertTrue($job->afterCommit);
++    }
++}
+diff --git a/tests/Unit/Jobs/WithdrawRecordsFromSearchTest.php b/tests/Unit/Jobs/WithdrawRecordsFromSearchTest.php
+new file mode 100644
+index 0000000..a71ed13
+--- /dev/null
++++ b/tests/Unit/Jobs/WithdrawRecordsFromSearchTest.php
+@@ -0,0 +1,35 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace Tests\Unit\Jobs;
++
++use App\Jobs\WithdrawRecordsFromSearch;
++use Illuminate\Database\Eloquent\Collection as EloquentCollection;
++use Laravel\Scout\Jobs\RemoveFromSearchUniquely;
++use PHPUnit\Framework\Attributes\Test;
++use Tests\TestCase;
++
++class WithdrawRecordsFromSearchTest extends TestCase
++{
++    #[Test]
++    public function it_extends_the_unique_scout_job(): void
++    {
++        $job = new WithdrawRecordsFromSearch(new EloquentCollection);
++
++        $this->assertInstanceOf(RemoveFromSearchUniquely::class, $job);
++    }
++
++    #[Test]
++    public function it_waits_for_the_transaction_to_commit_before_being_queued(): void
++    {
++        $job = new WithdrawRecordsFromSearch(new EloquentCollection);
++
++        $this->assertTrue($job->afterCommit);
++    }
++}
+diff --git a/tests/Unit/Providers/AppServiceProviderTest.php b/tests/Unit/Providers/AppServiceProviderTest.php
+index 360fead..cf395cc 100644
+--- a/tests/Unit/Providers/AppServiceProviderTest.php
++++ b/tests/Unit/Providers/AppServiceProviderTest.php
+@@ -10,6 +10,8 @@
+ namespace Tests\Unit\Providers;
+ 
+ use App\Console\Commands\MakeAdministratorCommand;
++use App\Jobs\SendRecordsToSearch;
++use App\Jobs\WithdrawRecordsFromSearch;
+ use App\Models\User;
+ use App\Providers\AppServiceProvider;
+ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+@@ -36,6 +38,7 @@
+ use Laravel\Nightwatch\State\RequestState;
+ use Laravel\Nightwatch\UserProvider;
+ use Laravel\Pennant\Feature;
++use Laravel\Scout\Scout;
+ use PHPUnit\Framework\Attributes\Test;
+ use ReflectionProperty;
+ use Symfony\Component\HttpFoundation\FileBag;
+@@ -194,6 +197,13 @@ public function it_forwards_both_priorities_to_the_default_queue(): void
+         $this->assertNotNull(Queue::connection('database')->pop('default'));
+     }
+ 
++    #[Test]
++    public function it_syncs_records_with_search_through_jobs_that_wait_for_the_transaction(): void
++    {
++        $this->assertSame(SendRecordsToSearch::class, Scout::$makeSearchableJob);
++        $this->assertSame(WithdrawRecordsFromSearch::class, Scout::$removeFromSearchJob);
++    }
++
+     #[Test]
+     public function it_sends_nightwatch_the_signed_in_user_infos(): void
+     {

@@ -1,0 +1,904 @@
+diff --git a/app/Jobs/SendRecordsToSearch.php b/app/Jobs/SendRecordsToSearch.php
+new file mode 100644
+index 0000000..84431a4
+--- /dev/null
++++ b/app/Jobs/SendRecordsToSearch.php
+@@ -0,0 +1,22 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace App\Jobs;
++
++use Laravel\Scout\Jobs\MakeSearchableUniquely;
++
++/**
++ * Send records to the search engine. It is queued only once the open transaction commits: a worker
++ * that took it earlier would find no row, index nothing and release the unique lock, which would
++ * then absorb the sync that follows the commit.
++ */
++class SendRecordsToSearch extends MakeSearchableUniquely
++{
++    public $afterCommit = true;
++}
+diff --git a/app/Jobs/WithdrawRecordsFromSearch.php b/app/Jobs/WithdrawRecordsFromSearch.php
+new file mode 100644
+index 0000000..d1c558b
+--- /dev/null
++++ b/app/Jobs/WithdrawRecordsFromSearch.php
+@@ -0,0 +1,21 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace App\Jobs;
++
++use Laravel\Scout\Jobs\RemoveFromSearchUniquely;
++
++/**
++ * Remove records from the search engine. It is queued only once the open transaction commits, for
++ * the same reason as SendRecordsToSearch.
++ */
++class WithdrawRecordsFromSearch extends RemoveFromSearchUniquely
++{
++    public $afterCommit = true;
++}
+diff --git a/app/Providers/AppServiceProvider.php b/app/Providers/AppServiceProvider.php
+index 79dae72..df0e958 100644
+--- a/app/Providers/AppServiceProvider.php
++++ b/app/Providers/AppServiceProvider.php
+@@ -19,6 +19,8 @@
+ use App\Http\Responses\PasskeyConfirmationResponse;
+ use App\Http\Responses\PasskeyDeletedResponse;
+ use App\Http\Responses\PasskeyLoginResponse;
++use App\Jobs\SendRecordsToSearch;
++use App\Jobs\WithdrawRecordsFromSearch;
+ use App\Models\Account;
+ use App\Models\OAuthConnection;
+ use App\Models\Passkey;
+@@ -74,8 +76,6 @@
+ use Laravel\Sanctum\PersonalAccessToken;
+ use Laravel\Sanctum\Sanctum;
+ use Laravel\Scout\EngineManager;
+-use Laravel\Scout\Jobs\MakeSearchableUniquely;
+-use Laravel\Scout\Jobs\RemoveFromSearchUniquely;
+ use Laravel\Scout\Scout;
+ use Monicahq\Cloudflare\Facades\CloudflareProxies;
+ use Monicahq\Cloudflare\LaravelCloudflare;
+@@ -235,8 +235,8 @@ private function configureAssets(): void
+      */
+     private function configureSearch(): void
+     {
+-        Scout::makeSearchableUsing(MakeSearchableUniquely::class);
+-        Scout::removeFromSearchUsing(RemoveFromSearchUniquely::class);
++        Scout::makeSearchableUsing(SendRecordsToSearch::class);
++        Scout::removeFromSearchUsing(WithdrawRecordsFromSearch::class);
+ 
+         $this->app->make(EngineManager::class)->extend('database', fn (): MaterializedDatabaseEngine => new MaterializedDatabaseEngine);
+     }
+diff --git a/changelog/2026-12-06-01M94Y7BXRAD8A1T2ZPRHQD4R5-search-new-contacts.md b/changelog/2026-12-06-01M94Y7BXRAD8A1T2ZPRHQD4R5-search-new-contacts.md
+new file mode 100644
+index 0000000..00d146c
+--- /dev/null
++++ b/changelog/2026-12-06-01M94Y7BXRAD8A1T2ZPRHQD4R5-search-new-contacts.md
+@@ -0,0 +1,8 @@
++---
++id: 01M94Y7BXRAD8A1T2ZPRHQD4R5
++title: Contacts created through the API now appear in the global search
++type: fix
++area: Search
++published_at: 2026-12-06T05:47:03Z
++---
++A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.
+diff --git a/lang/ar_SA.json b/lang/ar_SA.json
+index 0997ea7..42c836a 100644
+--- a/lang/ar_SA.json
++++ b/lang/ar_SA.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "الرمز في طريقه إليك. اكتبه هنا.",
+     "A colour value, picked rather than typed.": "قيمة لون، تُختار بدلًا من أن تُكتب.",
+     "A contact": "جهة اتصال",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "كان يمكن أن تغيب جهة اتصال أُنشئت عبر واجهة API عن البحث العام إلى أن تُعدَّل مرة أخرى. وكان يمكن أن يحدث الأمر نفسه مع نموذج الويب، مع أن جهة الاتصال تُعدَّل عادةً مباشرة. أصبح البحث ينتظر الآن حتى تُحفظ جهة الاتصال قبل أن يفهرسها. تُضاف جهات الاتصال المفقودة بالفعل من جديد بتشغيل `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "تحتوي جهة الاتصال على عشرين طريقة لكتابة اسمها كحد أقصى.",
+     "A contact page shows age and the coming birthday": "تعرض صفحة جهة الاتصال العمر وعيد الميلاد القادم",
+     "A copy of the page as it is now is kept in its version history.": "تُحفظ نسخة من الصفحة بحالتها الحالية في سجل إصداراتها.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "جهات الاتصال والمزيد",
+     "Contacts and types": "جهات الاتصال وأنواعها",
+     "Contacts cannot be merged while an import writes into their vault": "لا يمكن دمج جهات الاتصال أثناء كتابة استيراد في خزنتها",
++    "Contacts created through the API now appear in the global search": "تظهر جهات الاتصال المنشأة عبر واجهة API الآن في البحث العام",
+     "Contacts here start from :name.": "تبدأ جهات الاتصال هنا من :name.",
+     "Contacts using other templates show a dash.": "تعرض جهات الاتصال التي تستخدم قوالب أخرى شرطة.",
+     "Contacts, their relationships and everything written about them.": "جهات الاتصال وعلاقاتها وكل ما كُتب عنها.",
+diff --git a/lang/bn_BD.json b/lang/bn_BD.json
+index 3c1ebc8..df7dd57 100644
+--- a/lang/bn_BD.json
++++ b/lang/bn_BD.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "একটি কোড পথে আছে। সেটি এখানে আবার লিখুন।",
+     "A colour value, picked rather than typed.": "টাইপ না করে বেছে নেওয়া একটি রঙের মান।",
+     "A contact": "একটি পরিচিতি",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "API দিয়ে তৈরি কোনো পরিচিতি আবার পরিবর্তন না করা পর্যন্ত সাধারণ অনুসন্ধানে অনুপস্থিত থাকতে পারত। ওয়েব ফর্মের ক্ষেত্রেও একই হতে পারত, যদিও পরিচিতি সাধারণত সঙ্গে সঙ্গেই সম্পাদনা করা হয়। অনুসন্ধান এখন পরিচিতি সংরক্ষিত হওয়া পর্যন্ত অপেক্ষা করে, তারপর সেটি সূচিতে যোগ করে। যেসব পরিচিতি ইতিমধ্যে অনুপস্থিত, সেগুলো `php artisan monica:rebuild-search-index` চালালে আবার যোগ হবে।",
+     "A contact holds at most twenty ways of writing its name.": "একটি পরিচিতির নাম লেখার সর্বোচ্চ বিশটি ধরন থাকতে পারে।",
+     "A contact page shows age and the coming birthday": "পরিচিতির পাতায় বয়স ও আসন্ন জন্মদিন দেখা যায়",
+     "A copy of the page as it is now is kept in its version history.": "পাতাটির বর্তমান অবস্থার একটি অনুলিপি সংস্করণের ইতিহাসে রাখা হয়।",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "পরিচিতি এবং আরও",
+     "Contacts and types": "পরিচিতি ও ধরন",
+     "Contacts cannot be merged while an import writes into their vault": "সিন্দুকে আমদানি লেখা চলাকালীন তার পরিচিতিগুলো মেলানো যায় না",
++    "Contacts created through the API now appear in the global search": "API দিয়ে তৈরি পরিচিতি এখন সাধারণ অনুসন্ধানে দেখা যায়",
+     "Contacts here start from :name.": "এখানের পরিচিতিরা :name থেকে শুরু হয়।",
+     "Contacts using other templates show a dash.": "অন্য টেমপ্লেট ব্যবহারকারী পরিচিতিতে একটি ড্যাশ দেখায়।",
+     "Contacts, their relationships and everything written about them.": "পরিচিতি, তাদের সম্পর্ক এবং তাদের সম্পর্কে লেখা সবকিছু।",
+diff --git a/lang/ca_ES.json b/lang/ca_ES.json
+index 0498473..20cb3b3 100644
+--- a/lang/ca_ES.json
++++ b/lang/ca_ES.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Hi ha un codi en camí. Escriu-lo aquí.",
+     "A colour value, picked rather than typed.": "Un valor de color, que es tria en lloc d’escriure’l.",
+     "A contact": "Un contacte",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Un contacte creat mitjançant l’API podia faltar a la cerca global fins que es tornava a modificar. Podia passar el mateix amb el formulari web, tot i que un contacte sol editar-se de seguida. Ara la cerca espera que el contacte s’hagi desat abans d’indexar-lo. Els contactes que ja falten s’afegeixen de nou executant `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "Un contacte té com a màxim vint maneres d’escriure el seu nom.",
+     "A contact page shows age and the coming birthday": "La fitxa d’un contacte mostra l’edat i el proper aniversari",
+     "A copy of the page as it is now is kept in its version history.": "Es conserva una còpia de la pàgina tal com és ara a l’historial de versions.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Contactes i més",
+     "Contacts and types": "Contactes i tipus",
+     "Contacts cannot be merged while an import writes into their vault": "Els contactes no es poden fusionar mentre una importació escriu a la seva caixa forta",
++    "Contacts created through the API now appear in the global search": "Els contactes creats mitjançant l’API ara apareixen a la cerca global",
+     "Contacts here start from :name.": "Els contactes d’aquí comencen a partir de :name.",
+     "Contacts using other templates show a dash.": "Els contactes que fan servir altres plantilles mostren un guió.",
+     "Contacts, their relationships and everything written about them.": "Els contactes, les seves relacions i tot el que s’ha escrit sobre ells.",
+diff --git a/lang/da_DK.json b/lang/da_DK.json
+index 1d6e22f..456fb8a 100644
+--- a/lang/da_DK.json
++++ b/lang/da_DK.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "En kode er på vej. Skriv den her.",
+     "A colour value, picked rather than typed.": "En farveværdi, der vælges frem for at blive skrevet.",
+     "A contact": "En kontakt",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "En kontakt oprettet via API kunne mangle i den globale søgning, indtil den blev ændret igen. Det samme kunne ske med webformularen, selvom en kontakt som regel bliver redigeret med det samme. Søgningen venter nu, til kontakten er gemt, før den indekserer den. Kontakter, der allerede mangler, tilføjes igen ved at køre `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "En kontakt har højst tyve måder at skrive sit navn på.",
+     "A contact page shows age and the coming birthday": "En kontaktside viser alder og den kommende fødselsdag",
+     "A copy of the page as it is now is kept in its version history.": "En kopi af siden, som den er nu, gemmes i dens versionshistorik.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Kontakter og mere",
+     "Contacts and types": "Kontakter og typer",
+     "Contacts cannot be merged while an import writes into their vault": "Kontakter kan ikke lægges sammen, mens en import skriver til deres boks",
++    "Contacts created through the API now appear in the global search": "Kontakter oprettet via API vises nu i den globale søgning",
+     "Contacts here start from :name.": "Kontakter her tager udgangspunkt i :name.",
+     "Contacts using other templates show a dash.": "Kontakter, der bruger andre skabeloner, viser en tankestreg.",
+     "Contacts, their relationships and everything written about them.": "Kontakter, deres relationer og alt, der er skrevet om dem.",
+diff --git a/lang/de_DE.json b/lang/de_DE.json
+index 968b3b5..d6da126 100644
+--- a/lang/de_DE.json
++++ b/lang/de_DE.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Ein Code ist unterwegs. Gib ihn hier wieder ein.",
+     "A colour value, picked rather than typed.": "Ein Farbwert, ausgewählt statt getippt.",
+     "A contact": "Ein Kontakt",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Ein über die API erstellter Kontakt konnte in der globalen Suche fehlen, bis er erneut geändert wurde. Dasselbe konnte beim Webformular passieren, auch wenn ein Kontakt meist sofort bearbeitet wird. Die Suche wartet jetzt, bis der Kontakt gespeichert ist, bevor sie ihn indexiert. Bereits fehlende Kontakte fügen Sie wieder hinzu, indem Sie `php artisan monica:rebuild-search-index` ausführen.",
+     "A contact holds at most twenty ways of writing its name.": "Ein Kontakt hat höchstens zwanzig Schreibweisen seines Namens.",
+     "A contact page shows age and the coming birthday": "Die Kontaktseite zeigt Alter und bevorstehenden Geburtstag",
+     "A copy of the page as it is now is kept in its version history.": "Eine Kopie der Seite in ihrem jetzigen Zustand wird im Versionsverlauf aufbewahrt.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Kontakte und mehr",
+     "Contacts and types": "Kontakte und Typen",
+     "Contacts cannot be merged while an import writes into their vault": "Kontakte können nicht zusammengeführt werden, solange ein Import in ihren Tresor schreibt",
++    "Contacts created through the API now appear in the global search": "Über die API erstellte Kontakte erscheinen jetzt in der globalen Suche",
+     "Contacts here start from :name.": "Hier notierte Kontakte beginnen mit :name.",
+     "Contacts using other templates show a dash.": "Kontakte mit anderen Vorlagen zeigen einen Strich.",
+     "Contacts, their relationships and everything written about them.": "Kontakte, ihre Beziehungen und alles, was über sie geschrieben wurde.",
+diff --git a/lang/el_GR.json b/lang/el_GR.json
+index 129c0f3..fd92028 100644
+--- a/lang/el_GR.json
++++ b/lang/el_GR.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Ένας κωδικός είναι καθ’ οδόν. Πληκτρολογήστε τον εδώ.",
+     "A colour value, picked rather than typed.": "Μια τιμή χρώματος, που επιλέγεται αντί να γραφτεί.",
+     "A contact": "Μια επαφή",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Μια επαφή που δημιουργούνταν μέσω του API μπορούσε να λείπει από τη γενική αναζήτηση μέχρι να αλλάξει ξανά. Το ίδιο μπορούσε να συμβεί με τη φόρμα στον ιστό, αν και μια επαφή συνήθως επεξεργάζεται αμέσως. Η αναζήτηση πλέον περιμένει να αποθηκευτεί η επαφή πριν την ευρετηριάσει. Οι επαφές που λείπουν ήδη προστίθενται ξανά εκτελώντας την εντολή `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "Μια επαφή έχει το πολύ είκοσι τρόπους γραφής του ονόματός της.",
+     "A contact page shows age and the coming birthday": "Η σελίδα επαφής δείχνει την ηλικία και τα επόμενα γενέθλια",
+     "A copy of the page as it is now is kept in its version history.": "Ένα αντίγραφο της σελίδας όπως είναι τώρα διατηρείται στο ιστορικό εκδόσεων.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Επαφές και άλλα",
+     "Contacts and types": "Επαφές και τύποι",
+     "Contacts cannot be merged while an import writes into their vault": "Οι επαφές δεν μπορούν να συγχωνευθούν ενώ μια εισαγωγή γράφει στο θησαυροφυλάκιό τους",
++    "Contacts created through the API now appear in the global search": "Οι επαφές που δημιουργούνται μέσω του API εμφανίζονται πλέον στη γενική αναζήτηση",
+     "Contacts here start from :name.": "Οι επαφές εδώ ξεκινούν από το :name.",
+     "Contacts using other templates show a dash.": "Οι επαφές που χρησιμοποιούν άλλα πρότυπα εμφανίζουν μια παύλα.",
+     "Contacts, their relationships and everything written about them.": "Οι επαφές, οι σχέσεις τους και ό,τι έχει γραφτεί γι’ αυτές.",
+diff --git a/lang/en.json b/lang/en.json
+index 4887ee2..1fdb1b4 100644
+--- a/lang/en.json
++++ b/lang/en.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "A code is on its way. Type it back here.",
+     "A colour value, picked rather than typed.": "A colour value, picked rather than typed.",
+     "A contact": "A contact",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "A contact holds at most twenty ways of writing its name.",
+     "A contact page shows age and the coming birthday": "A contact page shows age and the coming birthday",
+     "A copy of the page as it is now is kept in its version history.": "A copy of the page as it is now is kept in its version history.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Contacts and more",
+     "Contacts and types": "Contacts and types",
+     "Contacts cannot be merged while an import writes into their vault": "Contacts cannot be merged while an import writes into their vault",
++    "Contacts created through the API now appear in the global search": "Contacts created through the API now appear in the global search",
+     "Contacts here start from :name.": "Contacts here start from :name.",
+     "Contacts using other templates show a dash.": "Contacts using other templates show a dash.",
+     "Contacts, their relationships and everything written about them.": "Contacts, their relationships and everything written about them.",
+diff --git a/lang/es_ES.json b/lang/es_ES.json
+index fe4bfa8..d112ff5 100644
+--- a/lang/es_ES.json
++++ b/lang/es_ES.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Un código va en camino. Escríbelo aquí.",
+     "A colour value, picked rather than typed.": "Un color, elegido en vez de escrito.",
+     "A contact": "Un contacto",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Un contacto creado a través de la API podía faltar en la búsqueda global hasta que se modificara de nuevo. Lo mismo podía ocurrir con el formulario web, aunque un contacto suele editarse enseguida. Ahora la búsqueda espera a que el contacto se guarde antes de indexarlo. Los contactos que ya faltan se añaden de nuevo ejecutando `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "Un contacto admite como máximo veinte formas de escribir su nombre.",
+     "A contact page shows age and the coming birthday": "La página de un contacto muestra la edad y el próximo cumpleaños",
+     "A copy of the page as it is now is kept in its version history.": "Se guarda una copia de la página tal como está ahora en su historial de versiones.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Contactos y más",
+     "Contacts and types": "Contactos y tipos",
+     "Contacts cannot be merged while an import writes into their vault": "Los contactos no se pueden fusionar mientras una importación escribe en su bóveda",
++    "Contacts created through the API now appear in the global search": "Los contactos creados a través de la API ahora aparecen en la búsqueda global",
+     "Contacts here start from :name.": "Los contactos escritos aquí empiezan con :name.",
+     "Contacts using other templates show a dash.": "Los contactos que usan otras plantillas muestran un guion.",
+     "Contacts, their relationships and everything written about them.": "Los contactos, sus relaciones y todo lo que se ha escrito sobre ellos.",
+diff --git a/lang/fi_FI.json b/lang/fi_FI.json
+index 030b840..e7333d2 100644
+--- a/lang/fi_FI.json
++++ b/lang/fi_FI.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Koodi on matkalla. Kirjoita se tähän.",
+     "A colour value, picked rather than typed.": "Väriarvo, joka valitaan kirjoittamisen sijaan.",
+     "A contact": "Yhteystieto",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "API:n kautta luotu yhteystieto saattoi puuttua yleishausta, kunnes sitä muutettiin uudelleen. Sama saattoi tapahtua verkkolomakkeella, vaikka yhteystietoa yleensä muokataan heti. Haku odottaa nyt, kunnes yhteystieto on tallennettu, ennen kuin se indeksoi sen. Jo puuttuvat yhteystiedot lisätään takaisin ajamalla `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "Yhteystiedolla on enintään kaksikymmentä tapaa kirjoittaa nimensä.",
+     "A contact page shows age and the coming birthday": "Yhteystiedon sivu näyttää iän ja lähestyvän syntymäpäivän",
+     "A copy of the page as it is now is kept in its version history.": "Kopio sivusta sellaisena kuin se nyt on, tallennetaan sen versiohistoriaan.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Yhteystiedot ja muut",
+     "Contacts and types": "Yhteystiedot ja tyypit",
+     "Contacts cannot be merged while an import writes into their vault": "Yhteystietoja ei voi yhdistää, kun tuonti kirjoittaa niiden holviin",
++    "Contacts created through the API now appear in the global search": "API:n kautta luodut yhteystiedot näkyvät nyt yleishaussa",
+     "Contacts here start from :name.": "Täällä yhteystiedot alkavat mallista :name.",
+     "Contacts using other templates show a dash.": "Muita malleja käyttävien yhteystietojen kohdalla näkyy viiva.",
+     "Contacts, their relationships and everything written about them.": "Yhteystiedot, niiden suhteet ja kaikki, mitä niistä on kirjoitettu.",
+diff --git a/lang/fil_PH.json b/lang/fil_PH.json
+index 6936065..c6ac468 100644
+--- a/lang/fil_PH.json
++++ b/lang/fil_PH.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "May code na paparating. I-type ito pabalik dito.",
+     "A colour value, picked rather than typed.": "Isang halaga ng kulay, pinipili at hindi tinitipa.",
+     "A contact": "Isang contact",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Ang contact na ginawa sa pamamagitan ng API ay maaaring wala sa pangkalahatang paghahanap hangga’t hindi ito muling binabago. Maaari rin itong mangyari sa web form, bagaman karaniwang agad na ine-edit ang contact. Naghihintay na ngayon ang paghahanap hanggang ma-save ang contact bago ito i-index. Ang mga contact na nawawala na ay maidaragdag muli sa pamamagitan ng pagpapatakbo ng `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "Ang isang contact ay may hanggang dalawampung paraan ng pagsulat ng pangalan nito.",
+     "A contact page shows age and the coming birthday": "Ipinapakita ng pahina ng contact ang edad at ang paparating na kaarawan",
+     "A copy of the page as it is now is kept in its version history.": "Itinatabi sa kasaysayan ng bersyon ang kopya ng pahina sa kasalukuyang anyo nito.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Mga contact at iba pa",
+     "Contacts and types": "Mga contact at uri",
+     "Contacts cannot be merged while an import writes into their vault": "Hindi maaaring pagsamahin ang mga contact habang may import na sumusulat sa kanilang kaban",
++    "Contacts created through the API now appear in the global search": "Lumalabas na ngayon sa pangkalahatang paghahanap ang mga contact na ginawa sa pamamagitan ng API",
+     "Contacts here start from :name.": "Ang mga contact dito ay nagsisimula sa :name.",
+     "Contacts using other templates show a dash.": "Gitling ang ipinapakita ng mga contact na gumagamit ng ibang template.",
+     "Contacts, their relationships and everything written about them.": "Mga contact, ang kanilang mga relasyon, at lahat ng isinulat tungkol sa kanila.",
+diff --git a/lang/fr_FR.json b/lang/fr_FR.json
+index 4f46e09..4aac7d3 100644
+--- a/lang/fr_FR.json
++++ b/lang/fr_FR.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Un code est en route. Saisissez-le ici.",
+     "A colour value, picked rather than typed.": "Une couleur, choisie plutôt que saisie.",
+     "A contact": "Un contact",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Un contact créé par l’API pouvait être absent de la recherche globale jusqu’à sa prochaine modification. Il en allait de même avec le formulaire web, bien qu’un contact soit généralement modifié aussitôt. La recherche attend désormais l’enregistrement du contact avant de l’indexer. Les contacts déjà absents sont rétablis en exécutant `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "Un contact compte au plus vingt façons d’écrire son nom.",
+     "A contact page shows age and the coming birthday": "La page d’un contact affiche l’âge et le prochain anniversaire",
+     "A copy of the page as it is now is kept in its version history.": "Une copie de la page telle qu’elle est maintenant est conservée dans son historique des versions.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Contacts et plus",
+     "Contacts and types": "Contacts et types",
+     "Contacts cannot be merged while an import writes into their vault": "Les contacts ne peuvent pas être fusionnés tant qu’un import écrit dans leur coffre",
++    "Contacts created through the API now appear in the global search": "Les contacts créés par l’API apparaissent désormais dans la recherche globale",
+     "Contacts here start from :name.": "Les contacts écrits ici démarrent sur :name.",
+     "Contacts using other templates show a dash.": "Les contacts qui utilisent d’autres modèles affichent un tiret.",
+     "Contacts, their relationships and everything written about them.": "Les contacts, leurs relations et tout ce qui est écrit à leur sujet.",
+diff --git a/lang/ga_IE.json b/lang/ga_IE.json
+index 37a7299..8da8d04 100644
+--- a/lang/ga_IE.json
++++ b/lang/ga_IE.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Tá cód ar an mbealach. Clóscríobh ar ais anseo é.",
+     "A colour value, picked rather than typed.": "Luach datha, a roghnaítear in ionad é a chlóscríobh.",
+     "A contact": "Teagmhálaí",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "D’fhéadfadh teagmhálaí a cruthaíodh tríd an API a bheith ar iarraidh ón gcuardach domhanda go dtí gur athraíodh arís é. D’fhéadfadh an rud céanna tarlú leis an bhfoirm ghréasáin, cé go gcuirtear teagmhálaí in eagar láithreach de ghnáth. Fanann an cuardach anois go mbeidh an teagmhálaí sábháilte sula gcuireann sé san innéacs é. Cuirtear teagmhálaithe atá ar iarraidh cheana ar ais tríd `php artisan monica:rebuild-search-index` a rith.",
+     "A contact holds at most twenty ways of writing its name.": "Tá fiche slí ar a mhéad ag teagmhálaí chun a ainm a scríobh.",
+     "A contact page shows age and the coming birthday": "Taispeánann leathanach teagmhálaí an aois agus an lá breithe atá le teacht",
+     "A copy of the page as it is now is kept in its version history.": "Coinnítear cóip den leathanach mar atá sé anois i stair na leaganacha.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Teagmhálaithe agus eile",
+     "Contacts and types": "Teagmhálaithe agus cineálacha",
+     "Contacts cannot be merged while an import writes into their vault": "Ní féidir teagmhálaithe a chumasc agus iompórtáil ag scríobh isteach sa taisceadán acu",
++    "Contacts created through the API now appear in the global search": "Feictear teagmhálaithe a chruthaítear tríd an API sa chuardach domhanda anois",
+     "Contacts here start from :name.": "Tosaíonn teagmhálaithe anseo ó :name.",
+     "Contacts using other templates show a dash.": "Taispeánann teagmhálaithe a úsáideann teimpléid eile daise.",
+     "Contacts, their relationships and everything written about them.": "Teagmhálaithe, a ngaolta agus gach rud a scríobhadh fúthu.",
+diff --git a/lang/hi_IN.json b/lang/hi_IN.json
+index 21a58d3..2619b2a 100644
+--- a/lang/hi_IN.json
++++ b/lang/hi_IN.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "एक कोड रास्ते में है। उसे यहाँ वापस लिखें।",
+     "A colour value, picked rather than typed.": "एक रंग का मान, टाइप करने के बजाय चुना गया।",
+     "A contact": "एक संपर्क",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "API से बनाया गया कोई संपर्क दोबारा बदले जाने तक वैश्विक खोज में नहीं दिख पाता था। वेब फ़ॉर्म से भी ऐसा हो सकता था, हालाँकि संपर्क आमतौर पर तुरंत संपादित कर लिया जाता है। अब खोज संपर्क के सहेजे जाने तक रुकती है, उसके बाद ही उसे इंडेक्स करती है। जो संपर्क पहले से छूटे हुए हैं, वे `php artisan monica:rebuild-search-index` चलाने पर वापस जुड़ जाते हैं।",
+     "A contact holds at most twenty ways of writing its name.": "एक संपर्क के नाम को लिखने के अधिकतम बीस तरीके हो सकते हैं।",
+     "A contact page shows age and the coming birthday": "संपर्क के पेज पर उम्र और आने वाला जन्मदिन दिखता है",
+     "A copy of the page as it is now is kept in its version history.": "पेज की मौजूदा स्थिति की एक प्रति उसके संस्करण के इतिहास में रखी जाती है।",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "संपर्क और भी बहुत कुछ",
+     "Contacts and types": "संपर्क और प्रकार",
+     "Contacts cannot be merged while an import writes into their vault": "जब तक किसी तिजोरी में आयात लिखा जा रहा है, उसके संपर्कों का विलय नहीं किया जा सकता",
++    "Contacts created through the API now appear in the global search": "API से बनाए गए संपर्क अब वैश्विक खोज में दिखाई देते हैं",
+     "Contacts here start from :name.": "यहाँ के संपर्क :name से शुरू होते हैं।",
+     "Contacts using other templates show a dash.": "दूसरे टेम्पलेट उपयोग करने वाले संपर्कों में डैश दिखता है।",
+     "Contacts, their relationships and everything written about them.": "संपर्क, उनके संबंध और उनके बारे में लिखा गया सब कुछ।",
+diff --git a/lang/hu_HU.json b/lang/hu_HU.json
+index 17034d8..019b7a6 100644
+--- a/lang/hu_HU.json
++++ b/lang/hu_HU.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Egy kód úton van. Írja be ide.",
+     "A colour value, picked rather than typed.": "Színérték, amelyet kiválasztasz, nem beírsz.",
+     "A contact": "Egy névjegy",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Az API-n keresztül létrehozott névjegy hiányozhatott a globális keresésből, amíg újra nem módosították. Ugyanez megtörténhetett a webes űrlappal is, bár a névjegyet általában azonnal szerkesztik. A keresés mostantól megvárja, amíg a névjegy el van mentve, és csak utána indexeli. A már hiányzó névjegyeket a `php artisan monica:rebuild-search-index` futtatásával lehet visszaadni.",
+     "A contact holds at most twenty ways of writing its name.": "Egy névjegy nevének legfeljebb húsz írásmódja lehet.",
+     "A contact page shows age and the coming birthday": "A névjegy oldala mutatja a kort és a közelgő születésnapot",
+     "A copy of the page as it is now is kept in its version history.": "Az oldal jelenlegi állapotáról másolat készül a verzióelőzményekben.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Névjegyek és egyebek",
+     "Contacts and types": "Névjegyek és típusok",
+     "Contacts cannot be merged while an import writes into their vault": "A névjegyek nem vonhatók össze, amíg egy importálás a széfjükbe ír",
++    "Contacts created through the API now appear in the global search": "Az API-n keresztül létrehozott névjegyek mostantól megjelennek a globális keresésben",
+     "Contacts here start from :name.": "Itt a névjegyek ebből indulnak: :name.",
+     "Contacts using other templates show a dash.": "A más sablont használó névjegyeknél vonal látható.",
+     "Contacts, their relationships and everything written about them.": "Névjegyek, kapcsolataik és minden, ami róluk le van írva.",
+diff --git a/lang/is_IS.json b/lang/is_IS.json
+index d9e2894..7319685 100644
+--- a/lang/is_IS.json
++++ b/lang/is_IS.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Kóði er á leiðinni. Sláðu hann inn hér.",
+     "A colour value, picked rather than typed.": "Litagildi sem er valið frekar en slegið inn.",
+     "A contact": "Tengiliður",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Tengiliður sem var búinn til í gegnum API gat vantað í heildarleitina þar til honum var breytt aftur. Það sama gat gerst með vefeyðublaðinu, þótt tengiliður sé yfirleitt breyttur strax. Leitin bíður nú þar til tengiliðurinn hefur verið vistaður áður en hún setur hann í atriðaskrá. Tengiliðum sem vantar nú þegar er bætt aftur við með því að keyra `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "Tengiliður hefur í mesta lagi tuttugu leiðir til að skrifa nafnið sitt.",
+     "A contact page shows age and the coming birthday": "Tengiliðasíða sýnir aldur og næsta afmæli",
+     "A copy of the page as it is now is kept in its version history.": "Afrit af síðunni eins og hún er núna er vistað í útgáfusögu hennar.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Tengiliðir og fleira",
+     "Contacts and types": "Tengiliðir og tegundir",
+     "Contacts cannot be merged while an import writes into their vault": "Ekki er hægt að sameina tengiliði á meðan innflutningur skrifar í hvelfingu þeirra",
++    "Contacts created through the API now appear in the global search": "Tengiliðir sem eru búnir til í gegnum API birtast nú í heildarleitinni",
+     "Contacts here start from :name.": "Tengiliðir hér byggja á :name.",
+     "Contacts using other templates show a dash.": "Tengiliðir sem nota önnur sniðmát sýna strik.",
+     "Contacts, their relationships and everything written about them.": "Tengiliðir, tengsl þeirra og allt sem er skrifað um þá.",
+diff --git a/lang/it_IT.json b/lang/it_IT.json
+index d117768..97717aa 100644
+--- a/lang/it_IT.json
++++ b/lang/it_IT.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Un codice è in arrivo. Digitalo di nuovo qui.",
+     "A colour value, picked rather than typed.": "Un colore, scelto anziché digitato.",
+     "A contact": "Un contatto",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Un contatto creato tramite l’API poteva mancare nella ricerca globale finché non veniva modificato di nuovo. Lo stesso poteva accadere con il modulo web, anche se di solito un contatto viene modificato subito. Ora la ricerca attende che il contatto sia salvato prima di indicizzarlo. I contatti già mancanti vengono aggiunti di nuovo eseguendo `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "Un contatto ha al massimo venti modi di scrivere il suo nome.",
+     "A contact page shows age and the coming birthday": "La pagina di un contatto mostra l’età e il prossimo compleanno",
+     "A copy of the page as it is now is kept in its version history.": "Una copia della pagina così com’è ora viene conservata nella sua storia delle versioni.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Contatti e altro",
+     "Contacts and types": "Contatti e tipi",
+     "Contacts cannot be merged while an import writes into their vault": "I contatti non possono essere uniti mentre un’importazione scrive nella loro cassaforte",
++    "Contacts created through the API now appear in the global search": "I contatti creati tramite l’API ora compaiono nella ricerca globale",
+     "Contacts here start from :name.": "I contatti qui partono da :name.",
+     "Contacts using other templates show a dash.": "I contatti che usano altri modelli mostrano un trattino.",
+     "Contacts, their relationships and everything written about them.": "I contatti, le loro relazioni e tutto ciò che è stato scritto su di loro.",
+diff --git a/lang/ja_JP.json b/lang/ja_JP.json
+index 3d76105..3220a8b 100644
+--- a/lang/ja_JP.json
++++ b/lang/ja_JP.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "コードを送りました。ここに入力してください。",
+     "A colour value, picked rather than typed.": "入力ではなく選択して指定する色の値。",
+     "A contact": "連絡先",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "APIで作成した連絡先が、再度変更するまでグローバル検索に表示されないことがありました。Webフォームでも同じことが起こり得ましたが、連絡先はたいていすぐに編集されます。検索は、連絡先が保存されるのを待ってからインデックスに登録するようになりました。すでに表示されていない連絡先は、`php artisan monica:rebuild-search-index`を実行すると再び追加されます。",
+     "A contact holds at most twenty ways of writing its name.": "連絡先の名前の表記は最大20件までです。",
+     "A contact page shows age and the coming birthday": "連絡先のページに年齢と近づく誕生日が表示されます",
+     "A copy of the page as it is now is kept in its version history.": "現在のページのコピーはバージョン履歴に保存されます。",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "連絡先とその他",
+     "Contacts and types": "連絡先と種類",
+     "Contacts cannot be merged while an import writes into their vault": "インポートが保管庫に書き込んでいる間は、その連絡先を統合できません",
++    "Contacts created through the API now appear in the global search": "APIで作成した連絡先がグローバル検索に表示されるようになりました",
+     "Contacts here start from :name.": "ここの連絡先は:nameから始まります。",
+     "Contacts using other templates show a dash.": "他のテンプレートを使う連絡先にはダッシュが表示されます。",
+     "Contacts, their relationships and everything written about them.": "連絡先、その関係、そして連絡先について書かれたすべて。",
+diff --git a/lang/ko_KR.json b/lang/ko_KR.json
+index a084c4a..a2e9756 100644
+--- a/lang/ko_KR.json
++++ b/lang/ko_KR.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "코드를 보냈습니다. 여기에 입력하세요.",
+     "A colour value, picked rather than typed.": "직접 입력하지 않고 골라서 정하는 색상 값.",
+     "A contact": "연락처",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "API로 만든 연락처가 다시 변경되기 전까지 전체 검색에 나타나지 않을 수 있었습니다. 웹 양식에서도 같은 일이 생길 수 있었지만, 연락처는 보통 바로 수정되기 때문에 드문 경우였습니다. 이제 검색은 연락처가 저장될 때까지 기다린 뒤에 인덱싱합니다. 이미 누락된 연락처는 `php artisan monica:rebuild-search-index`를 실행하면 다시 추가됩니다.",
+     "A contact holds at most twenty ways of writing its name.": "연락처의 이름 표기는 최대 20개까지입니다.",
+     "A contact page shows age and the coming birthday": "연락처 페이지에 나이와 다가오는 생일이 표시됩니다",
+     "A copy of the page as it is now is kept in its version history.": "지금 페이지의 사본이 버전 이력에 보관됩니다.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "연락처 외",
+     "Contacts and types": "연락처 및 유형",
+     "Contacts cannot be merged while an import writes into their vault": "가져오기가 보관함에 기록하는 동안에는 그 보관함의 연락처를 병합할 수 없습니다",
++    "Contacts created through the API now appear in the global search": "API로 만든 연락처가 이제 전체 검색에 표시됩니다",
+     "Contacts here start from :name.": "여기의 연락처는 :name에서 시작합니다.",
+     "Contacts using other templates show a dash.": "다른 템플릿을 쓰는 연락처에는 대시가 표시됩니다.",
+     "Contacts, their relationships and everything written about them.": "연락처, 그들 사이의 관계, 그리고 그들에 대해 적은 모든 것.",
+diff --git a/lang/lt_LT.json b/lang/lt_LT.json
+index 8d234c6..2e52be8 100644
+--- a/lang/lt_LT.json
++++ b/lang/lt_LT.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Kodas jau pakeliui. Įveskite jį čia.",
+     "A colour value, picked rather than typed.": "Spalvos vertė, kuri pasirenkama, o ne įrašoma.",
+     "A contact": "Kontaktas",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Per API sukurtas kontaktas galėjo nesirodyti visuotinėje paieškoje, kol jis nebuvo pakeistas dar kartą. Tas pats galėjo nutikti ir su žiniatinklio forma, nors kontaktas dažniausiai redaguojamas iš karto. Dabar paieška palaukia, kol kontaktas bus išsaugotas, ir tik tada jį indeksuoja. Jau trūkstami kontaktai pridedami iš naujo paleidus `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "Kontaktas gali turėti ne daugiau kaip dvidešimt vardo užrašymo būdų.",
+     "A contact page shows age and the coming birthday": "Kontakto puslapyje rodomas amžius ir artėjanti gimimo diena",
+     "A copy of the page as it is now is kept in its version history.": "Dabartinio puslapio kopija išsaugoma jo versijų istorijoje.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Kontaktai ir daugiau",
+     "Contacts and types": "Kontaktai ir tipai",
+     "Contacts cannot be merged while an import writes into their vault": "Kontaktų negalima sujungti, kol į jų seifą importuojama",
++    "Contacts created through the API now appear in the global search": "Per API sukurti kontaktai dabar rodomi visuotinėje paieškoje",
+     "Contacts here start from :name.": "Kontaktai čia pradedami nuo :name.",
+     "Contacts using other templates show a dash.": "Kontaktams, naudojantiems kitus šablonus, rodomas brūkšnys.",
+     "Contacts, their relationships and everything written about them.": "Kontaktai, jų ryšiai ir viskas, kas apie juos užrašyta.",
+diff --git a/lang/nb_NO.json b/lang/nb_NO.json
+index be7d2a2..2c91f18 100644
+--- a/lang/nb_NO.json
++++ b/lang/nb_NO.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "En kode er på vei. Skriv den inn her.",
+     "A colour value, picked rather than typed.": "En fargeverdi som velges i stedet for å skrives.",
+     "A contact": "En kontakt",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "En kontakt opprettet via API kunne mangle i det globale søket helt til den ble endret på nytt. Det samme kunne skje med nettskjemaet, selv om en kontakt som regel redigeres med en gang. Søket venter nå til kontakten er lagret før det indekserer den. Kontakter som allerede mangler, legges til igjen ved å kjøre `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "En kontakt har høyst tjue måter å skrive navnet sitt på.",
+     "A contact page shows age and the coming birthday": "Kontaktsiden viser alder og kommende bursdag",
+     "A copy of the page as it is now is kept in its version history.": "En kopi av siden slik den er nå, lagres i versjonshistorikken.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Kontakter og mer",
+     "Contacts and types": "Kontakter og typer",
+     "Contacts cannot be merged while an import writes into their vault": "Kontakter kan ikke slås sammen mens en import skriver til hvelvet deres",
++    "Contacts created through the API now appear in the global search": "Kontakter opprettet via API vises nå i det globale søket",
+     "Contacts here start from :name.": "Kontakter her tar utgangspunkt i :name.",
+     "Contacts using other templates show a dash.": "Kontakter som bruker andre maler, viser en tankestrek.",
+     "Contacts, their relationships and everything written about them.": "Kontakter, relasjonene deres og alt som er skrevet om dem.",
+diff --git a/lang/nl_NL.json b/lang/nl_NL.json
+index c6fb752..70c6dfe 100644
+--- a/lang/nl_NL.json
++++ b/lang/nl_NL.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Er is een code onderweg. Typ die hier terug.",
+     "A colour value, picked rather than typed.": "Een kleurwaarde, gekozen in plaats van getypt.",
+     "A contact": "Een contact",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Een contact dat via de API was aangemaakt, kon ontbreken in de globale zoekopdracht totdat het opnieuw werd gewijzigd. Hetzelfde kon gebeuren met het webformulier, al wordt een contact meestal meteen bewerkt. De zoekopdracht wacht nu tot het contact is opgeslagen voordat het wordt geïndexeerd. Contacten die al ontbreken, worden opnieuw toegevoegd door `php artisan monica:rebuild-search-index` uit te voeren.",
+     "A contact holds at most twenty ways of writing its name.": "Een contact heeft hoogstens twintig schrijfwijzen van zijn naam.",
+     "A contact page shows age and the coming birthday": "De contactpagina toont de leeftijd en de komende verjaardag",
+     "A copy of the page as it is now is kept in its version history.": "Een kopie van de pagina zoals die nu is, blijft bewaard in de versiegeschiedenis.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Contacten en meer",
+     "Contacts and types": "Contacten en soorten",
+     "Contacts cannot be merged while an import writes into their vault": "Contacten kunnen niet worden samengevoegd zolang een import in hun kluis schrijft",
++    "Contacts created through the API now appear in the global search": "Contacten die via de API zijn aangemaakt, verschijnen nu in de globale zoekopdracht",
+     "Contacts here start from :name.": "Contacten die hier worden opgeschreven beginnen met :name.",
+     "Contacts using other templates show a dash.": "Contacten met andere sjablonen tonen een streepje.",
+     "Contacts, their relationships and everything written about them.": "Contacten, hun relaties en alles wat over hen is opgeschreven.",
+diff --git a/lang/pl_PL.json b/lang/pl_PL.json
+index 062caa6..6b3beee 100644
+--- a/lang/pl_PL.json
++++ b/lang/pl_PL.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Kod jest już w drodze. Wpisz go tutaj.",
+     "A colour value, picked rather than typed.": "Wartość koloru, wybierana zamiast wpisywania.",
+     "A contact": "Kontakt",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Kontakt utworzony przez API mógł nie pojawiać się w wyszukiwaniu globalnym, dopóki nie został zmieniony ponownie. To samo mogło się zdarzyć w przypadku formularza internetowego, choć kontakt zwykle jest od razu edytowany. Wyszukiwanie czeka teraz, aż kontakt zostanie zapisany, zanim go zaindeksuje. Kontakty, których nadal brakuje, można dodać z powrotem, uruchamiając `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "Kontakt może mieć najwyżej dwadzieścia sposobów zapisu imienia.",
+     "A contact page shows age and the coming birthday": "Strona kontaktu pokazuje wiek i zbliżające się urodziny",
+     "A copy of the page as it is now is kept in its version history.": "Kopia strony w jej obecnym stanie jest zachowana w historii wersji.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Kontakty i nie tylko",
+     "Contacts and types": "Kontakty i typy",
+     "Contacts cannot be merged while an import writes into their vault": "Kontaktów nie można scalać, dopóki do ich sejfu trwa import",
++    "Contacts created through the API now appear in the global search": "Kontakty utworzone przez API pojawiają się teraz w wyszukiwaniu globalnym",
+     "Contacts here start from :name.": "Kontakty tutaj zaczynają się od :name.",
+     "Contacts using other templates show a dash.": "Kontakty korzystające z innych szablonów pokazują myślnik.",
+     "Contacts, their relationships and everything written about them.": "Kontakty, ich relacje i wszystko, co o nich zapisano.",
+diff --git a/lang/pt_BR.json b/lang/pt_BR.json
+index ef5e10c..acdf14f 100644
+--- a/lang/pt_BR.json
++++ b/lang/pt_BR.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Um código está a caminho. Digite ele aqui.",
+     "A colour value, picked rather than typed.": "Uma cor, escolhida em vez de escrita.",
+     "A contact": "Um contato",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Um contato criado pela API podia ficar fora da busca global até ser alterado novamente. O mesmo podia acontecer com o formulário web, embora um contato costume ser editado logo em seguida. A busca agora espera o contato ser salvo antes de indexá-lo. Os contatos que já estão faltando voltam a ser adicionados ao executar `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "Um contato tem no máximo vinte formas de escrever o nome.",
+     "A contact page shows age and the coming birthday": "A página de um contato mostra a idade e o próximo aniversário",
+     "A copy of the page as it is now is kept in its version history.": "Uma cópia da página como ela está agora fica guardada no histórico de versões.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Contatos e mais",
+     "Contacts and types": "Contatos e tipos",
+     "Contacts cannot be merged while an import writes into their vault": "Contatos não podem ser mesclados enquanto uma importação grava no cofre deles",
++    "Contacts created through the API now appear in the global search": "Contatos criados pela API agora aparecem na busca global",
+     "Contacts here start from :name.": "Os contatos escritos aqui começam com :name.",
+     "Contacts using other templates show a dash.": "Contatos que usam outros modelos mostram um traço.",
+     "Contacts, their relationships and everything written about them.": "Os contatos, suas relações e tudo o que foi escrito sobre eles.",
+diff --git a/lang/pt_PT.json b/lang/pt_PT.json
+index c855b14..b25ec8f 100644
+--- a/lang/pt_PT.json
++++ b/lang/pt_PT.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Vai um código a caminho. Escreva-o aqui.",
+     "A colour value, picked rather than typed.": "Uma cor, escolhida em vez de escrita.",
+     "A contact": "Um contacto",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Um contacto criado através da API podia ficar fora da pesquisa global até voltar a ser alterado. O mesmo podia acontecer com o formulário web, embora um contacto costume ser editado logo a seguir. A pesquisa espera agora que o contacto seja guardado antes de o indexar. Os contactos que já estão em falta voltam a ser acrescentados ao executar `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "Um contacto tem no máximo vinte formas de escrever o seu nome.",
+     "A contact page shows age and the coming birthday": "A página de um contacto mostra a idade e o próximo aniversário",
+     "A copy of the page as it is now is kept in its version history.": "Uma cópia da página tal como está agora fica guardada no seu histórico de versões.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Contactos e mais",
+     "Contacts and types": "Contactos e tipos",
+     "Contacts cannot be merged while an import writes into their vault": "Os contactos não podem ser fundidos enquanto uma importação escreve no cofre deles",
++    "Contacts created through the API now appear in the global search": "Os contactos criados através da API agora aparecem na pesquisa global",
+     "Contacts here start from :name.": "Os contactos escritos aqui começam com :name.",
+     "Contacts using other templates show a dash.": "Os contactos que usam outros modelos mostram um traço.",
+     "Contacts, their relationships and everything written about them.": "Os contactos, as suas relações e tudo o que foi escrito sobre eles.",
+diff --git a/lang/ru_RU.json b/lang/ru_RU.json
+index 7ee55a9..668fa46 100644
+--- a/lang/ru_RU.json
++++ b/lang/ru_RU.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Код уже в пути. Введите его здесь.",
+     "A colour value, picked rather than typed.": "Цвет, который выбирают, а не вводят.",
+     "A contact": "Контакт",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Контакт, созданный через API, мог отсутствовать в глобальном поиске, пока его снова не изменяли. То же могло происходить и с веб-формой, хотя контакт обычно сразу редактируют. Теперь поиск дожидается сохранения контакта и только потом его индексирует. Контакты, которых уже нет в поиске, возвращаются в него при запуске `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "У контакта может быть не больше двадцати вариантов написания имени.",
+     "A contact page shows age and the coming birthday": "Страница контакта показывает возраст и ближайший день рождения",
+     "A copy of the page as it is now is kept in its version history.": "Копия страницы в её нынешнем виде сохранится в истории версий.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Контакты и не только",
+     "Contacts and types": "Контакты и типы",
+     "Contacts cannot be merged while an import writes into their vault": "Контакты нельзя объединять, пока в их хранилище выполняется импорт",
++    "Contacts created through the API now appear in the global search": "Контакты, созданные через API, теперь появляются в глобальном поиске",
+     "Contacts here start from :name.": "Контакты здесь создаются по шаблону :name.",
+     "Contacts using other templates show a dash.": "У контактов с другими шаблонами стоит прочерк.",
+     "Contacts, their relationships and everything written about them.": "Контакты, их связи и всё, что о них записано.",
+diff --git a/lang/si_LK.json b/lang/si_LK.json
+index ef480c8..29a369b 100644
+--- a/lang/si_LK.json
++++ b/lang/si_LK.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "කේතයක් එවමින් පවතී. එය මෙහි නැවත ඇතුළු කරන්න.",
+     "A colour value, picked rather than typed.": "යතුරු ලියනය නොකර තෝරාගන්නා වර්ණ අගයක්.",
+     "A contact": "සම්බන්ධතාවක්",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "API හරහා සාදන ලද සම්බන්ධතාවයක් නැවත වෙනස් කරන තෙක් ගෝලීය සෙවීමේ නොපෙනී තිබිය හැකිය. වෙබ් පෝරමය සමඟද එය සිදුවිය හැකි වුවත්, සම්බන්ධතාවයක් සාමාන්‍යයෙන් වහාම සංස්කරණය කෙරේ. සෙවීම දැන් සම්බන්ධතාව සුරකින තෙක් රැඳී සිට පසුව එය සූචිගත කරයි. දැනටමත් නොපෙනෙන සම්බන්ධතා `php artisan monica:rebuild-search-index` ධාවනය කිරීමෙන් නැවත එක් කෙරේ.",
+     "A contact holds at most twenty ways of writing its name.": "සම්බන්ධතාවකට එහි නම ලියන ආකාර උපරිම විස්සක් තිබිය හැක.",
+     "A contact page shows age and the coming birthday": "සම්බන්ධතා පිටුව වයස සහ ළඟා වන උපන්දිනය පෙන්වයි",
+     "A copy of the page as it is now is kept in its version history.": "පිටුවේ දැන් ඇති පිටපතක් අනුවාද ඉතිහාසයේ තබා ගනී.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "සම්බන්ධතා සහ තවත්",
+     "Contacts and types": "සම්බන්ධතා සහ වර්ග",
+     "Contacts cannot be merged while an import writes into their vault": "ආයාතයක් සුරක්ෂිතාගාරයට ලියමින් පවතින විට එහි සම්බන්ධතා ඒකාබද්ධ කළ නොහැක",
++    "Contacts created through the API now appear in the global search": "API හරහා සාදන ලද සම්බන්ධතා දැන් ගෝලීය සෙවීමේ පෙනේ",
+     "Contacts here start from :name.": "මෙහි සම්බන්ධතා :name වෙතින් ආරම්භ වේ.",
+     "Contacts using other templates show a dash.": "වෙනත් අච්චු භාවිත කරන සම්බන්ධතා ඉරක් පෙන්වයි.",
+     "Contacts, their relationships and everything written about them.": "සම්බන්ධතා, ඔවුන්ගේ බැඳීම් සහ ඔවුන් ගැන ලියා ඇති සියල්ල.",
+diff --git a/lang/sv_SE.json b/lang/sv_SE.json
+index a2c76f7..68d76c5 100644
+--- a/lang/sv_SE.json
++++ b/lang/sv_SE.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "En kod är på väg. Skriv in den här.",
+     "A colour value, picked rather than typed.": "Ett färgvärde som väljs i stället för att skrivas.",
+     "A contact": "En kontakt",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "En kontakt som skapades via API:et kunde saknas i den globala sökningen tills den ändrades igen. Detsamma kunde hända med webbformuläret, även om en kontakt oftast redigeras direkt. Sökningen väntar nu tills kontakten har sparats innan den indexeras. Kontakter som redan saknas läggs tillbaka genom att köra `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "En kontakt har högst tjugo sätt att skriva sitt namn.",
+     "A contact page shows age and the coming birthday": "Kontaktsidan visar ålder och kommande födelsedag",
+     "A copy of the page as it is now is kept in its version history.": "En kopia av sidan som den ser ut nu sparas i dess versionshistorik.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Kontakter med mera",
+     "Contacts and types": "Kontakter och typer",
+     "Contacts cannot be merged while an import writes into their vault": "Kontakter kan inte slås ihop medan en import skriver till deras valv",
++    "Contacts created through the API now appear in the global search": "Kontakter som skapas via API:et visas nu i den globala sökningen",
+     "Contacts here start from :name.": "Kontakter här utgår från :name.",
+     "Contacts using other templates show a dash.": "Kontakter som använder andra mallar visar ett streck.",
+     "Contacts, their relationships and everything written about them.": "Kontakter, deras relationer och allt som skrivits om dem.",
+diff --git a/lang/ta_IN.json b/lang/ta_IN.json
+index 56ae578..3a0a34a 100644
+--- a/lang/ta_IN.json
++++ b/lang/ta_IN.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "ஒரு குறியீடு வழியில் உள்ளது. அதை இங்கே மீண்டும் உள்ளிடவும்.",
+     "A colour value, picked rather than typed.": "தட்டச்சு செய்யாமல் தேர்ந்தெடுக்கப்படும் ஒரு நிற மதிப்பு.",
+     "A contact": "ஒரு தொடர்பு",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "API மூலம் உருவாக்கப்பட்ட தொடர்பு மீண்டும் மாற்றப்படும் வரை உலகளாவிய தேடலில் இல்லாமல் போகலாம். வலைப் படிவத்திலும் இது நிகழலாம், ஆனால் தொடர்பு பொதுவாக உடனே திருத்தப்படும். தொடர்பு சேமிக்கப்படும் வரை காத்திருந்து, அதன் பிறகே தேடல் அதை அட்டவணைப்படுத்துகிறது. ஏற்கெனவே விடுபட்ட தொடர்புகளை `php artisan monica:rebuild-search-index` ஐ இயக்கிச் சேர்க்கலாம்.",
+     "A contact holds at most twenty ways of writing its name.": "ஒரு தொடர்பின் பெயரை எழுத அதிகபட்சம் இருபது விதங்கள் இருக்கலாம்.",
+     "A contact page shows age and the coming birthday": "தொடர்புப் பக்கம் வயதையும் வரவிருக்கும் பிறந்தநாளையும் காட்டுகிறது",
+     "A copy of the page as it is now is kept in its version history.": "பக்கத்தின் தற்போதைய நகல் பதிப்பு வரலாற்றில் வைக்கப்படும்.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "தொடர்புகளும் பிறவும்",
+     "Contacts and types": "தொடர்புகளும் வகைகளும்",
+     "Contacts cannot be merged while an import writes into their vault": "ஒரு இறக்குமதி பெட்டகத்தில் எழுதிக்கொண்டிருக்கும் போது அதன் தொடர்புகளை இணைக்க முடியாது",
++    "Contacts created through the API now appear in the global search": "API மூலம் உருவாக்கப்படும் தொடர்புகள் இப்போது உலகளாவிய தேடலில் தோன்றும்",
+     "Contacts here start from :name.": "இங்குள்ள தொடர்புகள் :name இலிருந்து தொடங்குகின்றன.",
+     "Contacts using other templates show a dash.": "பிற வார்ப்புருக்களைப் பயன்படுத்தும் தொடர்புகள் ஒரு கோட்டைக் காட்டும்.",
+     "Contacts, their relationships and everything written about them.": "தொடர்புகள், அவர்களுக்கிடையிலான உறவுகள், அவர்களைப் பற்றி எழுதப்பட்ட அனைத்தும்.",
+diff --git a/lang/th_TH.json b/lang/th_TH.json
+index db9efd3..25cb90b 100644
+--- a/lang/th_TH.json
++++ b/lang/th_TH.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "รหัสกำลังส่งไป พิมพ์รหัสกลับมาที่นี่",
+     "A colour value, picked rather than typed.": "ค่าสีที่เลือกจากตัวเลือก ไม่ใช่พิมพ์เอง",
+     "A contact": "ผู้ติดต่อหนึ่งราย",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "ผู้ติดต่อที่สร้างผ่าน API อาจไม่แสดงในการค้นหาทั่วทั้งระบบจนกว่าจะมีการแก้ไขอีกครั้ง ฟอร์มบนเว็บก็อาจเกิดเหตุการณ์เดียวกันได้ แต่โดยปกติผู้ติดต่อมักถูกแก้ไขทันที ตอนนี้การค้นหาจะรอจนกว่าจะบันทึกผู้ติดต่อเสร็จก่อนจึงจัดทำดัชนี ผู้ติดต่อที่ขาดหายไปแล้วจะถูกเพิ่มกลับโดยการรัน `php artisan monica:rebuild-search-index`",
+     "A contact holds at most twenty ways of writing its name.": "ผู้ติดต่อหนึ่งคนมีวิธีเขียนชื่อได้ไม่เกินยี่สิบแบบ",
+     "A contact page shows age and the coming birthday": "หน้าผู้ติดต่อแสดงอายุและวันเกิดที่ใกล้มาถึง",
+     "A copy of the page as it is now is kept in its version history.": "สำเนาของหน้าตามที่เป็นอยู่ตอนนี้จะถูกเก็บไว้ในประวัติรุ่น",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "ผู้ติดต่อและอื่น ๆ",
+     "Contacts and types": "ผู้ติดต่อและประเภท",
+     "Contacts cannot be merged while an import writes into their vault": "ไม่สามารถรวมผู้ติดต่อได้ขณะที่การนำเข้ากำลังเขียนลงในห้องนิรภัยของผู้ติดต่อเหล่านั้น",
++    "Contacts created through the API now appear in the global search": "ผู้ติดต่อที่สร้างผ่าน API จะแสดงในการค้นหาทั่วทั้งระบบแล้ว",
+     "Contacts here start from :name.": "ผู้ติดต่อที่นี่เริ่มจาก :name",
+     "Contacts using other templates show a dash.": "ผู้ติดต่อที่ใช้เทมเพลตอื่นจะแสดงขีด",
+     "Contacts, their relationships and everything written about them.": "ผู้ติดต่อ ความสัมพันธ์ของพวกเขา และทุกสิ่งที่เขียนเกี่ยวกับพวกเขา",
+diff --git a/lang/tr_TR.json b/lang/tr_TR.json
+index 59e3add..270c8d2 100644
+--- a/lang/tr_TR.json
++++ b/lang/tr_TR.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Bir kod yolda. Kodu buraya geri yazın.",
+     "A colour value, picked rather than typed.": "Yazılan değil, seçilen bir renk.",
+     "A contact": "Bir kişi",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "API üzerinden oluşturulan bir kişi, yeniden değiştirilene kadar genel aramada eksik kalabiliyordu. Aynısı web formunda da olabiliyordu, ancak bir kişi genellikle hemen düzenlenir. Arama artık kişiyi dizine eklemeden önce kişinin kaydedilmesini bekliyor. Aramada eksik olan kişiler `php artisan monica:rebuild-search-index` komutu çalıştırılarak geri eklenir.",
+     "A contact holds at most twenty ways of writing its name.": "Bir kişinin adını yazmanın en fazla yirmi yolu olabilir.",
+     "A contact page shows age and the coming birthday": "Kişi sayfası yaşı ve yaklaşan doğum gününü gösteriyor",
+     "A copy of the page as it is now is kept in its version history.": "Sayfanın şu andaki bir kopyası sürüm geçmişinde saklanır.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Kişiler ve daha fazlası",
+     "Contacts and types": "Kişiler ve türler",
+     "Contacts cannot be merged while an import writes into their vault": "Bir içe aktarma kasalarına yazarken kişiler birleştirilemez",
++    "Contacts created through the API now appear in the global search": "API üzerinden oluşturulan kişiler artık genel aramada görünüyor",
+     "Contacts here start from :name.": "Buradaki kişiler :name ile başlar.",
+     "Contacts using other templates show a dash.": "Başka şablonlar kullanan kişilerde tire gösterilir.",
+     "Contacts, their relationships and everything written about them.": "Kişiler, ilişkileri ve onlar hakkında yazılan her şey.",
+diff --git a/lang/uz_UZ.json b/lang/uz_UZ.json
+index baeec20..15b21ab 100644
+--- a/lang/uz_UZ.json
++++ b/lang/uz_UZ.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Kod yoʻlda. Uni shu yerga qaytadan kiriting.",
+     "A colour value, picked rather than typed.": "Yozilmasdan, tanlanadigan rang qiymati.",
+     "A contact": "Kontakt",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "API orqali yaratilgan kontakt qayta oʻzgartirilmaguncha umumiy qidiruvda yetishmasligi mumkin edi. Veb-forma bilan ham xuddi shunday boʻlishi mumkin edi, garchi kontakt odatda darhol tahrirlansa ham. Endi qidiruv kontaktni indekslashdan oldin u saqlanishini kutadi. Qidiruvda yetishmayotgan kontaktlar `php artisan monica:rebuild-search-index` buyrugʻini ishga tushirish orqali qaytariladi.",
+     "A contact holds at most twenty ways of writing its name.": "Kontaktning ismini yozishning koʻpi bilan yigirmata usuli boʻlishi mumkin.",
+     "A contact page shows age and the coming birthday": "Kontakt sahifasi yosh va yaqinlashayotgan tugʻilgan kunni koʻrsatadi",
+     "A copy of the page as it is now is kept in its version history.": "Sahifaning hozirgi nusxasi versiyalar tarixida saqlanadi.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Kontaktlar va boshqalar",
+     "Contacts and types": "Kontaktlar va turlar",
+     "Contacts cannot be merged while an import writes into their vault": "Seyfga import yozilayotgan paytda uning kontaktlarini birlashtirib boʻlmaydi",
++    "Contacts created through the API now appear in the global search": "API orqali yaratilgan kontaktlar endi umumiy qidiruvda koʻrinadi",
+     "Contacts here start from :name.": "Bu yerdagi kontaktlar :name dan boshlanadi.",
+     "Contacts using other templates show a dash.": "Boshqa shablonlardan foydalanadigan kontaktlarda chiziqcha koʻrinadi.",
+     "Contacts, their relationships and everything written about them.": "Kontaktlar, ularning munosabatlari va ular haqida yozilgan hamma narsa.",
+diff --git a/lang/vi_VN.json b/lang/vi_VN.json
+index 1035782..a2627c3 100644
+--- a/lang/vi_VN.json
++++ b/lang/vi_VN.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Một mã đang trên đường tới. Hãy nhập lại mã đó ở đây.",
+     "A colour value, picked rather than typed.": "Một giá trị màu, được chọn thay vì gõ vào.",
+     "A contact": "Một liên hệ",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "Một liên hệ được tạo qua API có thể không xuất hiện trong tìm kiếm toàn cục cho đến khi nó được thay đổi lần nữa. Điều tương tự cũng có thể xảy ra với biểu mẫu web, dù một liên hệ thường được chỉnh sửa ngay. Giờ đây tìm kiếm chờ đến khi liên hệ được lưu rồi mới lập chỉ mục cho nó. Những liên hệ đang bị thiếu sẽ được thêm lại khi chạy `php artisan monica:rebuild-search-index`.",
+     "A contact holds at most twenty ways of writing its name.": "Một liên hệ có tối đa hai mươi cách viết tên.",
+     "A contact page shows age and the coming birthday": "Trang liên hệ hiển thị tuổi và sinh nhật sắp tới",
+     "A copy of the page as it is now is kept in its version history.": "Một bản sao của trang hiện tại được giữ trong lịch sử các bản.",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "Liên hệ và hơn nữa",
+     "Contacts and types": "Liên hệ và loại",
+     "Contacts cannot be merged while an import writes into their vault": "Không thể hợp nhất các liên hệ khi một quá trình nhập đang ghi vào kho của chúng",
++    "Contacts created through the API now appear in the global search": "Các liên hệ được tạo qua API giờ đã xuất hiện trong tìm kiếm toàn cục",
+     "Contacts here start from :name.": "Liên hệ ở đây bắt đầu từ :name.",
+     "Contacts using other templates show a dash.": "Liên hệ dùng mẫu khác sẽ hiện một dấu gạch ngang.",
+     "Contacts, their relationships and everything written about them.": "Các liên hệ, quan hệ của họ và mọi thứ được viết về họ.",
+diff --git a/lang/zh_CN.json b/lang/zh_CN.json
+index 8220546..a905794 100644
+--- a/lang/zh_CN.json
++++ b/lang/zh_CN.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "验证码已在发送途中。请在此处填回。",
+     "A colour value, picked rather than typed.": "通过选择而非输入指定的颜色值。",
+     "A contact": "联系人",
++    "A contact created through the API could be missing from the global search until it was changed again. The same could happen with the web form, though a contact is usually edited right away. The search now waits until the contact is saved before it indexes it. Contacts already missing are added back by running `php artisan monica:rebuild-search-index`.": "通过 API 创建的联系人可能不会出现在全局搜索中，直到它再次被修改。网页表单也可能出现同样的情况，不过联系人通常会被立即编辑。现在搜索会等到联系人保存之后再为其建立索引。已经缺失的联系人可通过运行 `php artisan monica:rebuild-search-index` 重新添加。",
+     "A contact holds at most twenty ways of writing its name.": "一个联系人最多有二十种姓名写法。",
+     "A contact page shows age and the coming birthday": "联系人页面显示年龄和即将到来的生日",
+     "A copy of the page as it is now is kept in its version history.": "此刻页面的副本会保存在版本历史中。",
+@@ -1418,6 +1419,7 @@
+     "Contacts and more": "联系人及其他",
+     "Contacts and types": "联系人与类型",
+     "Contacts cannot be merged while an import writes into their vault": "导入正在写入保险库时，无法合并其中的联系人",
++    "Contacts created through the API now appear in the global search": "通过 API 创建的联系人现在会出现在全局搜索中",
+     "Contacts here start from :name.": "这里的联系人从 :name 开始。",
+     "Contacts using other templates show a dash.": "使用其他模板的联系人显示短横线。",
+     "Contacts, their relationships and everything written about them.": "联系人、他们之间的关系，以及所有关于他们的记录。",
+diff --git a/tests/Unit/Actions/CreateContactTest.php b/tests/Unit/Actions/CreateContactTest.php
+index 2718380..101fab2 100644
+--- a/tests/Unit/Actions/CreateContactTest.php
++++ b/tests/Unit/Actions/CreateContactTest.php
+@@ -18,6 +18,7 @@
+ use App\Exceptions\VaultHasNoContactDefault;
+ use App\Jobs\DetectDuplicateContacts;
+ use App\Jobs\LogUserAction;
++use App\Jobs\SendRecordsToSearch;
+ use App\Models\Account;
+ use App\Models\AccountImport;
+ use App\Models\Contact;
+@@ -30,6 +31,9 @@
+ use Illuminate\Auth\Access\AuthorizationException;
+ use Illuminate\Database\Eloquent\ModelNotFoundException;
+ use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Queue\Events\JobQueueing;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Event;
+ use Illuminate\Support\Facades\Queue;
+ use InvalidArgumentException;
+ use PHPUnit\Framework\Attributes\Test;
+@@ -94,6 +98,36 @@ public function it_writes_a_contact_down(): void
+         );
+     }
+ 
++    #[Test]
++    public function it_queues_the_search_sync_once_the_contact_is_committed(): void
++    {
++        config(['queue.default' => 'database', 'scout.queue' => true]);
++
++        $user = User::factory()->create();
++        $vault = Vault::factory()->create(['account_id' => $user->account_id]);
++        $version = $this->publishedContactVersion($user->account);
++        $levelOutsideTheAction = DB::transactionLevel();
++        $levelsWhenQueued = [];
++
++        Event::listen(JobQueueing::class, function (JobQueueing $event) use (&$levelsWhenQueued): void {
++            if ($event->job instanceof SendRecordsToSearch) {
++                $levelsWhenQueued[] = DB::transactionLevel();
++            }
++        });
++
++        new CreateContact(
++            user: $user,
++            vault: $vault,
++            structureVersion: $version,
++            firstName: 'Michael',
++            lastName: 'Scott',
++            nameOrder: NameOrderEnum::GivenFirst,
++        )->execute();
++
++        $this->assertNotEmpty($levelsWhenQueued);
++        $this->assertSame([$levelOutsideTheAction], array_unique($levelsWhenQueued));
++    }
++
+     #[Test]
+     public function it_starts_the_contact_on_the_template_the_vault_defaults_to(): void
+     {
+diff --git a/tests/Unit/Jobs/SearchJobsTest.php b/tests/Unit/Jobs/SearchJobsTest.php
+new file mode 100644
+index 0000000..301d707
+--- /dev/null
++++ b/tests/Unit/Jobs/SearchJobsTest.php
+@@ -0,0 +1,77 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace Tests\Unit\Jobs;
++
++use App\Jobs\SendRecordsToSearch;
++use App\Jobs\WithdrawRecordsFromSearch;
++use App\Models\Contact;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Facades\DB;
++use Laravel\Scout\Scout;
++use PHPUnit\Framework\Attributes\Test;
++use RuntimeException;
++use Tests\TestCase;
++
++class SearchJobsTest extends TestCase
++{
++    use RefreshDatabase;
++
++    #[Test]
++    public function it_is_the_job_scout_uses_for_sending_and_withdrawing_records(): void
++    {
++        $this->assertSame(SendRecordsToSearch::class, Scout::$makeSearchableJob);
++        $this->assertSame(WithdrawRecordsFromSearch::class, Scout::$removeFromSearchJob);
++    }
++
++    #[Test]
++    public function it_is_queued_only_once_the_transaction_commits(): void
++    {
++        $contact = Contact::factory()->create();
++        $this->useDatabaseQueue();
++
++        DB::transaction(function () use ($contact): void {
++            Contact::sendToSearch(Contact::query()->whereKey($contact->id));
++            Contact::withdrawFromSearch(Contact::query()->whereKey($contact->id));
++
++            $this->assertSame(0, DB::table('jobs')->count());
++        });
++
++        $this->assertSame(2, DB::table('jobs')->count());
++    }
++
++    #[Test]
++    public function it_is_never_queued_when_the_transaction_rolls_back(): void
++    {
++        $contact = Contact::factory()->create();
++        $this->useDatabaseQueue();
++
++        try {
++            DB::transaction(function () use ($contact): void {
++                Contact::sendToSearch(Contact::query()->whereKey($contact->id));
++
++                throw new RuntimeException('Rolled back.');
++            });
++        } catch (RuntimeException) {
++        }
++
++        $this->assertSame(0, DB::table('jobs')->count());
++
++        Contact::sendToSearch(Contact::query()->whereKey($contact->id));
++
++        $this->assertSame(1, DB::table('jobs')->count());
++    }
++
++    private function useDatabaseQueue(): void
++    {
++        config(['queue.default' => 'database', 'scout.queue' => true]);
++
++        DB::table('jobs')->delete();
++    }
++}

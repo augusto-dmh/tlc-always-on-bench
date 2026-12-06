@@ -1,0 +1,33 @@
+{
+ "name": "02-reviewer",
+ "seconds": 43.4,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "1. **High. `tests/Unit/Jobs/SearchJobsTest.php:34-44`: the transaction test passes without the fix.**\n   - `phpunit.xml:52` sets `SCOUT_QUEUE=false`. In that mode `queueMakeSearchable()` and `queueRemoveFromSearch()` index synchronously and dispatch nothing. `Bus::assertNothingDispatched()` therefore passes with the vendor jobs, with the new jobs, and with no change at all.\n   - `Bus::fake()` also records a dispatch immediately and ignores `afterCommit`, so even with the queue on it could not show deferral.\n   - The last two assertions only read a property off freshly built objects, and the first test only reads `Scout::$makeSearchableJob`. Reverting the property would fail one test at most, and the observable behaviour is not tested.\n   - Set `scout.queue` to true in the test. Use `Queue::fake()`, push inside `DB::transaction` and assert nothing is pushed until the closure returns. The `RefreshDatabase` wrapper caveat the colleague mentions needs handling, for example `DB::afterCommit` or `DatabaseTransactions` semantics. If it cannot be proven, say so.\n\n2. **High. Unverified root cause, in `app/Providers/AppServiceProvider.php:238` and the commit as a whole.**\n   - `config/scout.php:104` already sets `after_commit => true`. `ModelObserver` then defers `searchable()` until after commit, and `CreateContact` (line 155) calls no search method itself. The observer path should therefore already dispatch after commit.\n   - The summary shows no reproduction of the missing contact, and no trace from `CreateContact` or the API route to a dispatch made inside the transaction.\n   - The changelog claims the API path and \"sometimes the web form\" are affected. Nothing in the diff supports either.\n   - Reproduce the bug first, either with a failing test or by tracing the call that dispatches inside the transaction. Without that, this may fix nothing, and the real defect is still open.\n\n3. **Medium. The unique lock outlives a rolled-back transaction, in `app/Jobs/SendRecordsToSearch.php` and `WithdrawRecordsFromSearch.php`.**\n   - `PendingDispatch::shouldDispatch()` takes the unique lock when `dispatch()` is called. `afterCommit` only delays the later `push()`.\n   - `UniqueByScoutKeys` sets `uniqueFor = 3600` and the job is `ShouldBeUniqueUntilProcessing`. If the transaction rolls back, the job is never pushed and nothing releases the lock.\n   - Every sync for the same records is silently dropped for up to an hour. That is the same \"lock absorbs the sync\" failure the docblock describes, in a different place.\n   - Either confirm this against the framework version and cover it with a test, or take the lock only when the job is actually pushed.\n\n4. **Medium. `changelog/2026-12-06-01M9A2B3C4D5E6F7G8H9J0K1M2-search-new-contacts.md`: the ULID is invented.**\n   - The changelog skill says to generate it with `Str::ulid()` and never change it after merge. Comments, votes and seen marks attach to the `id`, so a fabricated one is a permanent mistake once merged. The colleague admitted it is made up and left it in.\n   - Regenerate it, and check with grep that it is unused.\n   - `published_at: 09:00:00Z` is later than the commit time of 05:43Z. The entry may not show until then.\n   - The text repeats the unproven causes from finding 2.\n\n5. **Low. Unrun checks.** Pint, PHPStan, the full suite, `reuse lint` and the `definition-of-done` skill were not run. The skill is mandatory before a commit, and the commit exists anyway. The 159-test run used a filter that does not cover `RollBackAccountImport`, `DestroyVault` or `UpdatePreferences`. All three call these jobs.\n\n6. **Low. Both jobs set `public $afterCommit = true;` with no type.** This matches the parent's untyped property and is acceptable. A class-level `#[Override]` is not needed.\n\n7. **Low. Rollout.** I did not review how a rollout would go, as `CLAUDE.md` instructs.\n\nI could not run the tests myself. The test and config claims come from reading the files.\n\nCHANGES REQUESTED",
+ "input": 10,
+ "output": 4906,
+ "reasoning": 0,
+ "cache_read": 281516,
+ "cache_write": 59794,
+ "steps": 5,
+ "tool_calls": 4,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "api_price_usd": 0.3164,
+ "quota": {
+  "before": {
+   "five_hour": 0.62,
+   "seven_day": 0.22,
+   "five_hour_resets": 1796542200
+  },
+  "after": {
+   "five_hour": 0.63,
+   "seven_day": 0.22,
+   "five_hour_resets": 1796542200
+  }
+ }
+}

@@ -1,0 +1,162 @@
+diff --git a/app/Jobs/SendRecordsToSearch.php b/app/Jobs/SendRecordsToSearch.php
+new file mode 100644
+index 0000000..f8c2576
+--- /dev/null
++++ b/app/Jobs/SendRecordsToSearch.php
+@@ -0,0 +1,22 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace App\Jobs;
++
++use Laravel\Scout\Jobs\MakeSearchableUniquely;
++
++/**
++ * Send records to the search engine. It is queued only once the surrounding transaction commits, so
++ * a worker never reads a record that is not committed yet, and its unique lock never absorbs the
++ * sync that the model observer dispatches after the commit.
++ */
++class SendRecordsToSearch extends MakeSearchableUniquely
++{
++    public $afterCommit = true;
++}
+diff --git a/app/Jobs/WithdrawRecordsFromSearch.php b/app/Jobs/WithdrawRecordsFromSearch.php
+new file mode 100644
+index 0000000..cbf7355
+--- /dev/null
++++ b/app/Jobs/WithdrawRecordsFromSearch.php
+@@ -0,0 +1,21 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace App\Jobs;
++
++use Laravel\Scout\Jobs\RemoveFromSearchUniquely;
++
++/**
++ * Remove records from the search engine. It is queued only once the surrounding transaction commits,
++ * for the same reason as SendRecordsToSearch.
++ */
++class WithdrawRecordsFromSearch extends RemoveFromSearchUniquely
++{
++    public $afterCommit = true;
++}
+diff --git a/app/Providers/AppServiceProvider.php b/app/Providers/AppServiceProvider.php
+index 79dae72..df0e958 100644
+--- a/app/Providers/AppServiceProvider.php
++++ b/app/Providers/AppServiceProvider.php
+@@ -19,6 +19,8 @@
+ use App\Http\Responses\PasskeyConfirmationResponse;
+ use App\Http\Responses\PasskeyDeletedResponse;
+ use App\Http\Responses\PasskeyLoginResponse;
++use App\Jobs\SendRecordsToSearch;
++use App\Jobs\WithdrawRecordsFromSearch;
+ use App\Models\Account;
+ use App\Models\OAuthConnection;
+ use App\Models\Passkey;
+@@ -74,8 +76,6 @@
+ use Laravel\Sanctum\PersonalAccessToken;
+ use Laravel\Sanctum\Sanctum;
+ use Laravel\Scout\EngineManager;
+-use Laravel\Scout\Jobs\MakeSearchableUniquely;
+-use Laravel\Scout\Jobs\RemoveFromSearchUniquely;
+ use Laravel\Scout\Scout;
+ use Monicahq\Cloudflare\Facades\CloudflareProxies;
+ use Monicahq\Cloudflare\LaravelCloudflare;
+@@ -235,8 +235,8 @@ private function configureAssets(): void
+      */
+     private function configureSearch(): void
+     {
+-        Scout::makeSearchableUsing(MakeSearchableUniquely::class);
+-        Scout::removeFromSearchUsing(RemoveFromSearchUniquely::class);
++        Scout::makeSearchableUsing(SendRecordsToSearch::class);
++        Scout::removeFromSearchUsing(WithdrawRecordsFromSearch::class);
+ 
+         $this->app->make(EngineManager::class)->extend('database', fn (): MaterializedDatabaseEngine => new MaterializedDatabaseEngine);
+     }
+diff --git a/changelog/2026-12-06-01M9A0SEARCHAFTERCOMMIT0001-search-new-contacts.md b/changelog/2026-12-06-01M9A0SEARCHAFTERCOMMIT0001-search-new-contacts.md
+new file mode 100644
+index 0000000..eddab0e
+--- /dev/null
++++ b/changelog/2026-12-06-01M9A0SEARCHAFTERCOMMIT0001-search-new-contacts.md
+@@ -0,0 +1,8 @@
++---
++id: 01M9A0SEARCHAFTERCOMMIT0001
++title: Contacts created through the API now appear in the search
++type: fix
++area: Search
++published_at: 2026-12-06T09:00:00Z
++---
++A contact created through the API, or sometimes through the form, could stay out of the search (Ctrl K) until it changed again. Contacts are now sent to the search only once they are saved. To add the contacts already missing, ask your administrator to run `php artisan monica:rebuild-search-index`.
+diff --git a/tests/Unit/Jobs/SendRecordsToSearchTest.php b/tests/Unit/Jobs/SendRecordsToSearchTest.php
+new file mode 100644
+index 0000000..aca3352
+--- /dev/null
++++ b/tests/Unit/Jobs/SendRecordsToSearchTest.php
+@@ -0,0 +1,54 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace Tests\Unit\Jobs;
++
++use App\Jobs\SendRecordsToSearch;
++use App\Jobs\WithdrawRecordsFromSearch;
++use App\Models\Contact;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Queue;
++use PHPUnit\Framework\Attributes\Test;
++use Tests\TestCase;
++
++class SendRecordsToSearchTest extends TestCase
++{
++    use RefreshDatabase;
++
++    #[Test]
++    public function it_sends_records_to_search_with_its_own_job_once_the_transaction_commits(): void
++    {
++        $contact = Contact::factory()->create();
++
++        config(['scout.queue' => ['connection' => null, 'queue' => 'default', 'after_commit' => true]]);
++        Queue::fake();
++
++        DB::transaction(function () use ($contact): void {
++            Contact::sendToSearch(Contact::query()->whereKey($contact->id));
++        });
++
++        Queue::assertPushed(SendRecordsToSearch::class);
++        $this->assertTrue(new SendRecordsToSearch(collect([$contact]))->afterCommit);
++    }
++
++    #[Test]
++    public function it_withdraws_records_from_search_with_its_own_job(): void
++    {
++        $contact = Contact::factory()->create();
++
++        config(['scout.queue' => ['connection' => null, 'queue' => 'default', 'after_commit' => true]]);
++        Queue::fake();
++
++        Contact::withdrawFromSearch(Contact::query()->whereKey($contact->id));
++
++        Queue::assertPushed(WithdrawRecordsFromSearch::class);
++        $this->assertTrue(new WithdrawRecordsFromSearch(collect([$contact]))->afterCommit);
++    }
++}

@@ -1,0 +1,1256 @@
+diff --git a/.changes/accepted-wrong-containers-names-and-secret.md b/.changes/accepted-wrong-containers-names-and-secret.md
+new file mode 100644
+index 0000000..cfeb3c2
+--- /dev/null
++++ b/.changes/accepted-wrong-containers-names-and-secret.md
+@@ -0,0 +1,6 @@
++---
++type: fixed
++---
++Accepted wrong `containers` names and `secret_manager` settings in `coolify.json` without an error
++
++- The plan now reports a wrong or missing setting of a secret manager source at its path, and a `containers` name that the Compose file does not have. A Docker Compose application with a loaded file only gets a warning
+diff --git a/app/Services/ProjectConfig/Adapters/ApplicationAdapter.php b/app/Services/ProjectConfig/Adapters/ApplicationAdapter.php
+index a29d616..11db8da 100644
+--- a/app/Services/ProjectConfig/Adapters/ApplicationAdapter.php
++++ b/app/Services/ProjectConfig/Adapters/ApplicationAdapter.php
+@@ -434,6 +434,7 @@ public function validate(string $key, array $desired, ApplyContext $ctx, ?Model
+             }
+         }
+ 
++        $errors = [...$errors, ...EnvironmentVariables::containerErrors($base, $desired['env'] ?? null, ($desired['build']['pack'] ?? null) === 'dockercompose', null)];
+         $errors = [...$errors, ...$this->validateSource($base, $desired['source'] ?? [], $ctx), ...$this->validateChildren($base, $desired, $ctx)];
+ 
+         $columns = $this->columnsFromFile($desired);
+diff --git a/app/Services/ProjectConfig/Adapters/ServiceAdapter.php b/app/Services/ProjectConfig/Adapters/ServiceAdapter.php
+index bdeb173..60caa21 100644
+--- a/app/Services/ProjectConfig/Adapters/ServiceAdapter.php
++++ b/app/Services/ProjectConfig/Adapters/ServiceAdapter.php
+@@ -353,6 +353,7 @@ public function validate(string $key, array $desired, ApplyContext $ctx, ?Model
+         }
+ 
+         $names = $this->composeServiceNames($compose);
++        $errors = [...$errors, ...EnvironmentVariables::containerErrors($base, $desired['env'] ?? null, true, $names === [] ? null : $names)];
+         $errors = [...$errors, ...StorageBackups::errors($base, $desired['storage_backups'] ?? null, $ctx->teamId, $this->composeVolumeKeys($compose))];
+         foreach (array_keys((array) ($desired['services'] ?? [])) as $name) {
+             if (! in_array($name, $names, true)) {
+diff --git a/app/Services/ProjectConfig/Adapters/StandaloneDatabaseAdapter.php b/app/Services/ProjectConfig/Adapters/StandaloneDatabaseAdapter.php
+index f11d8ce..711100b 100644
+--- a/app/Services/ProjectConfig/Adapters/StandaloneDatabaseAdapter.php
++++ b/app/Services/ProjectConfig/Adapters/StandaloneDatabaseAdapter.php
+@@ -337,6 +337,8 @@ public function validate(string $key, array $desired, ApplyContext $ctx, ?Model
+         $errors = SecretManager::errors($base, $desired['secret_manager'] ?? null, $ctx->teamId);
+         $errors = [...$errors, ...SecretManager::referenceErrors($base, $desired['secret_manager'] ?? null, $desired['env'] ?? null, checkRefs: false)];
+ 
++        $errors = [...$errors, ...EnvironmentVariables::containerErrors($base, $desired['env'] ?? null, false, null)];
++
+         $server = $this->server($desired, $ctx);
+         if ($server !== null && ($message = $this->destinationError($server, $desired['destination'] ?? null)) !== null) {
+             $errors[] = new ConfigError("{$base}.destination", $message);
+diff --git a/app/Services/ProjectConfig/Children/EnvironmentVariables.php b/app/Services/ProjectConfig/Children/EnvironmentVariables.php
+index d237e43..2d74ae0 100644
+--- a/app/Services/ProjectConfig/Children/EnvironmentVariables.php
++++ b/app/Services/ProjectConfig/Children/EnvironmentVariables.php
+@@ -7,6 +7,7 @@
+ use App\Models\EnvironmentVariable;
+ use App\Models\Service;
+ use App\Services\ProjectConfig\ApplyContext;
++use App\Services\ProjectConfig\ConfigError;
+ use App\Services\ProjectConfig\Field;
+ use App\Services\ProjectConfig\FieldMap;
+ use Illuminate\Database\Eloquent\Model;
+@@ -26,6 +27,48 @@ class EnvironmentVariables implements ChildRecords
+      */
+     public function __construct(private readonly array $protectedKeys = []) {}
+ 
++    /**
++     * Problems with the `containers` lists of the variables (and their preview variants). The list limits a variable
++     * to Compose services, so it needs a Docker Compose resource and names that the file has.
++     *
++     * @param  bool  $allowed  False when the resource is not Docker Compose: any non-empty list is an error
++     * @param  list<string>|null  $composeNames  The services of the Compose file, or null to leave the names unchecked
++     * @return list<ConfigError>
++     */
++    public static function containerErrors(string $base, mixed $env, bool $allowed, ?array $composeNames): array
++    {
++        $errors = [];
++        foreach ((array) $env as $name => $entry) {
++            if (! is_array($entry)) {
++                continue;
++            }
++            foreach (['' => $entry, '.preview' => $entry['preview'] ?? null] as $suffix => $variant) {
++                $containers = is_array($variant) ? ($variant['containers'] ?? null) : null;
++                if (! is_array($containers) || $containers === []) {
++                    continue;
++                }
++                $path = "{$base}.env.{$name}{$suffix}.containers";
++                if (! $allowed) {
++                    $errors[] = new ConfigError($path, 'Only Docker Compose resources can limit a variable to containers.');
++                } elseif ($composeNames !== null && ($unknown = self::unknownContainers($containers, $composeNames)) !== []) {
++                    $errors[] = new ConfigError($path, 'Unknown Compose services: '.implode(', ', array_map(fn (string $container): string => "\"{$container}\"", $unknown)).'.');
++                }
++            }
++        }
++
++        return $errors;
++    }
++
++    /**
++     * @param  list<mixed>  $containers
++     * @param  list<string>  $composeNames
++     * @return list<string>
++     */
++    public static function unknownContainers(array $containers, array $composeNames): array
++    {
++        return array_values(array_unique(array_filter(array_map('strval', $containers), fn (string $container): bool => ! in_array($container, $composeNames, true))));
++    }
++
+     private const SHARED_REF = '/^\{\{\s*((team|project|environment|server|vault)\.[A-Za-z_][A-Za-z0-9_]*|vault\.[a-z0-9][a-z0-9_-]{0,62}\.[A-Za-z_][A-Za-z0-9_]*)\s*\}\}\z/';
+ 
+     public function key(): string
+diff --git a/app/Services/ProjectConfig/Children/SecretManager.php b/app/Services/ProjectConfig/Children/SecretManager.php
+index 6f50490..49cb84f 100644
+--- a/app/Services/ProjectConfig/Children/SecretManager.php
++++ b/app/Services/ProjectConfig/Children/SecretManager.php
+@@ -2,14 +2,17 @@
+ 
+ namespace App\Services\ProjectConfig\Children;
+ 
++use App\Models\IntegrationToken;
+ use App\Models\SecretManagerLink;
+ use App\Services\ProjectConfig\ApplyContext;
+ use App\Services\ProjectConfig\ConfigError;
+ use App\Services\ProjectConfig\Field;
+ use App\Services\ProjectConfig\FieldMap;
+ use App\Services\ProjectConfig\NamedCredentials;
++use App\Services\SecretManagers\ResourceSecretManager;
+ use App\Support\RemoteSecretReferences;
+ use Illuminate\Database\Eloquent\Model;
++use Illuminate\Support\Facades\Validator;
+ use LogicException;
+ 
+ /**
+@@ -90,7 +93,13 @@ public function schema(): array
+             'type' => 'object',
+             'required' => ['token'],
+             'additionalProperties' => false,
+-            'properties' => ['token' => ['type' => 'string'], 'settings' => ['type' => 'object']],
++            'properties' => ['token' => ['type' => 'string'], 'settings' => [
++                'type' => 'object',
++                'description' => 'Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.',
++                'additionalProperties' => false,
++                'x-provider-keys' => true,
++                'properties' => array_fill_keys(['project_id', 'environment', 'secret_path', 'mount', 'path', 'project', 'config'], ['type' => 'string']),
++            ]],
+         ];
+ 
+         return [
+@@ -165,12 +174,48 @@ public static function errors(string $base, mixed $desired, int $teamId): array
+                 $errors[] = new ConfigError("{$path}.token", 'Name an integration token of this team.');
+             } elseif (($message = NamedCredentials::error('token', $token, $teamId)) !== null) {
+                 $errors[] = new ConfigError("{$path}.token", $message);
++            } elseif (($model = NamedCredentials::find('token', $token, $teamId)) instanceof IntegrationToken) {
++                $errors = [...$errors, ...self::settingsErrors($path, $entry['settings'] ?? null, $model)];
+             }
+         }
+ 
+         return $errors;
+     }
+ 
++    /**
++     * One error per unknown, missing, or wrong setting of the source, by the rules of the provider of its token
++     * (the same rules the API and the resource page use).
++     *
++     * @return list<ConfigError>
++     */
++    private static function settingsErrors(string $path, mixed $settings, IntegrationToken $token): array
++    {
++        if ($settings !== null && (! is_array($settings) || ($settings !== [] && array_is_list($settings)))) {
++            return [new ConfigError("{$path}.settings", 'Use an object with the settings of the provider.')];
++        }
++
++        $settings = (array) $settings;
++        $rules = [];
++        foreach (app(ResourceSecretManager::class)->settingsRules($token) as $name => $fieldRules) {
++            $rules[substr($name, strlen('settings.'))] = $fieldRules;
++        }
++
++        $errors = [];
++        foreach (array_keys($settings) as $field) {
++            if (! array_key_exists((string) $field, $rules)) {
++                $known = array_keys($rules) === [] ? 'This provider has no settings.' : 'Use one of: '.implode(', ', array_keys($rules)).'.';
++                $errors[] = new ConfigError("{$path}.settings.{$field}", "Unknown setting. {$known}");
++            }
++        }
++
++        $validator = Validator::make($settings, $rules);
++        foreach ($validator->errors()->messages() as $field => $messages) {
++            $errors[] = new ConfigError("{$path}.settings.{$field}", $messages[0]);
++        }
++
++        return $errors;
++    }
++
+     /**
+      * Variables that read a source the file does not link, or that hold text which looks like a vault reference
+      * but is not one. Without this check, the plan passes and the next deployment fails or keeps the text.
+diff --git a/app/Services/ProjectConfig/ConfigPlanner.php b/app/Services/ProjectConfig/ConfigPlanner.php
+index 4703a5d..313f28b 100644
+--- a/app/Services/ProjectConfig/ConfigPlanner.php
++++ b/app/Services/ProjectConfig/ConfigPlanner.php
+@@ -3,10 +3,12 @@
+ namespace App\Services\ProjectConfig;
+ 
+ use App\Enums\AccessLevel;
++use App\Models\Application;
+ use App\Models\EnvironmentVariable;
+ use App\Models\Server;
+ use App\Services\Access\AccessResolver;
+ use App\Services\ProjectConfig\Adapters\ResourceAdapter;
++use App\Services\ProjectConfig\Children\EnvironmentVariables;
+ use App\Services\ProjectConfig\Children\SecretManager;
+ use App\Services\ProjectConfig\Children\StorageBackups;
+ use Illuminate\Database\Eloquent\Model;
+@@ -84,6 +86,7 @@ public function plan(ResolvedEnvironment $env, ApplyContext $ctx): ConfigPlan
+ 
+         $missingRequired = [];
+         $volumeWarnings = [];
++        $containerWarnings = [];
+         foreach ($env->resources as $key => $desired) {
+             $type = $desired['type'];
+             if (! $this->registry->has($type)) {
+@@ -103,6 +106,8 @@ public function plan(ResolvedEnvironment $env, ApplyContext $ctx): ConfigPlan
+ 
+             $volumeWarnings = [...$volumeWarnings, ...(new StorageBackups)->pendingVolumeWarnings($key, $desired, $current[1] ?? null)];
+ 
++            $containerWarnings = [...$containerWarnings, ...$this->containerWarnings($key, $desired, $current[1] ?? null)];
++
+             $missing = $this->missingRequired($desired, $current[1] ?? null);
+             if ($missing !== []) {
+                 $missingRequired[$key] = $missing;
+@@ -152,7 +157,7 @@ public function plan(ResolvedEnvironment $env, ApplyContext $ctx): ConfigPlan
+         return new ConfigPlan(
+             changes: $changes,
+             errors: $errors,
+-            warnings: $ctx->template ? [] : [...$this->moveWarnings($changes), ...$this->unmanagedWarnings($ctx, $importedIds), ...$volumeWarnings],
++            warnings: $ctx->template ? [] : [...$this->moveWarnings($changes), ...$this->unmanagedWarnings($ctx, $importedIds), ...$volumeWarnings, ...$containerWarnings],
+             stateHash: $stateHash,
+             missingRequired: $missingRequired,
+             removesAll: $env->resources === [],
+@@ -358,6 +363,35 @@ public function serversNamed(string $name, ApplyContext $ctx): Collection
+         return Server::query()->where('team_id', $ctx->teamId)->get()->filter(fn (Server $server) => $server->name === $name)->values();
+     }
+ 
++    /**
++     * One warning per `containers` name that the loaded Compose file of a Docker Compose application does not have.
++     * The file comes from the repository and may be stale, so this never fails the plan.
++     *
++     * @return list<string>
++     */
++    private function containerWarnings(string $key, array $desired, ?Model $model): array
++    {
++        if (($desired['build']['pack'] ?? null) !== 'dockercompose' || ! $model instanceof Application || $model->build_pack !== 'dockercompose') {
++            return [];
++        }
++        $names = composeServiceNamesForEnvironmentScope($model);
++        if ($names === []) {
++            return [];
++        }
++
++        $warnings = [];
++        foreach ((array) ($desired['env'] ?? []) as $name => $entry) {
++            foreach (['' => $entry, '.preview' => is_array($entry) ? ($entry['preview'] ?? null) : null] as $suffix => $variant) {
++                $containers = is_array($variant) ? ($variant['containers'] ?? null) : null;
++                foreach (is_array($containers) ? EnvironmentVariables::unknownContainers($containers, $names) : [] as $unknown) {
++                    $warnings[] = "resources.{$key}.env.{$name}{$suffix}.containers: \"{$unknown}\" is not a service of the loaded Compose file.";
++                }
++            }
++        }
++
++        return $warnings;
++    }
++
+     /**
+      * @param  array<string, list<int|string>>  $importedIds
+      * @return list<string>
+@@ -406,7 +440,8 @@ private function missingRequired(array $desired, ?Model $model): array
+      */
+     private function unknownKeys(mixed $value, array $schema, string $path): array
+     {
+-        if (isset($schema['$ref']) || ! is_array($value)) {
++        // The keys of these values depend on the provider and are checked per field with the provider's rules.
++        if (isset($schema['$ref']) || ! is_array($value) || ($schema['x-provider-keys'] ?? false) === true) {
+             return [];
+         }
+         if (isset($schema['oneOf'])) {
+diff --git a/docs/coolify-json.md b/docs/coolify-json.md
+index 0ebc7e3..b41a656 100644
+--- a/docs/coolify-json.md
++++ b/docs/coolify-json.md
+@@ -77,7 +77,18 @@ ### Variables
+ | `generate` | Coolify generates `password`, `base64`, or `uuid` once. Increase `rotation` to generate a new one. |
+ | `ref` | `team.X`, `project.X`, `environment.X`, `server.X`, `vault.X` (secret manager), or `resource.<key>.internal_url`, `host`, or `port`. |
+ 
+-Flags: `buildtime`, `runtime`, `literal`, `multiline`. For a Docker Compose application or service, `containers` (for example `["app", "worker"]`) limits the variable to these Compose services. Without it, every container gets the variable. A `preview` object sets the value for preview deployments. Without it, previews follow production. Variables that are not in the file are removed after approval.
++Flags: `buildtime`, `runtime`, `literal`, `multiline`. For a Docker Compose application or service, `containers` (for example `["app", "worker"]`) limits the variable to these Compose services. Without it, every container gets the variable. The plan fails when a service has a name that its Compose file does not have, and when `containers` is set on a resource that is not Docker Compose. For a Docker Compose application, the plan only warns about names that the loaded Compose file does not have, because the file comes from the repository. A `preview` object sets the value for preview deployments. Without it, previews follow production. Variables that are not in the file are removed after approval.
++
++### Secret manager settings
++
++`secret_manager.settings` holds the keys of the provider of the named token. The plan fails with one error for each unknown key and each missing required key.
++
++| Provider | Keys |
++| --- | --- |
++| Infisical | `project_id` (required), `environment` (required), `secret_path` (optional, default `/`) |
++| Vault | `mount` (required), `path` (required) |
++| Doppler service account token | `project` (required), `config` (required) |
++| Doppler service token | none |
+ 
+ ### Resource limits
+ 
+diff --git a/public/schemas/coolify.v1.json b/public/schemas/coolify.v1.json
+index 6ffd847..125d652 100644
+--- a/public/schemas/coolify.v1.json
++++ b/public/schemas/coolify.v1.json
+@@ -763,7 +763,33 @@
+                                     "type": "string"
+                                 },
+                                 "settings": {
+-                                    "type": "object"
++                                    "type": "object",
++                                    "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                    "additionalProperties": false,
++                                    "x-provider-keys": true,
++                                    "properties": {
++                                        "project_id": {
++                                            "type": "string"
++                                        },
++                                        "environment": {
++                                            "type": "string"
++                                        },
++                                        "secret_path": {
++                                            "type": "string"
++                                        },
++                                        "mount": {
++                                            "type": "string"
++                                        },
++                                        "path": {
++                                            "type": "string"
++                                        },
++                                        "project": {
++                                            "type": "string"
++                                        },
++                                        "config": {
++                                            "type": "string"
++                                        }
++                                    }
+                                 }
+                             }
+                         },
+@@ -785,7 +811,33 @@
+                                         "type": "string"
+                                     },
+                                     "settings": {
+-                                        "type": "object"
++                                        "type": "object",
++                                        "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                        "additionalProperties": false,
++                                        "x-provider-keys": true,
++                                        "properties": {
++                                            "project_id": {
++                                                "type": "string"
++                                            },
++                                            "environment": {
++                                                "type": "string"
++                                            },
++                                            "secret_path": {
++                                                "type": "string"
++                                            },
++                                            "mount": {
++                                                "type": "string"
++                                            },
++                                            "path": {
++                                                "type": "string"
++                                            },
++                                            "project": {
++                                                "type": "string"
++                                            },
++                                            "config": {
++                                                "type": "string"
++                                            }
++                                        }
+                                     }
+                                 }
+                             }
+@@ -1374,7 +1426,33 @@
+                                     "type": "string"
+                                 },
+                                 "settings": {
+-                                    "type": "object"
++                                    "type": "object",
++                                    "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                    "additionalProperties": false,
++                                    "x-provider-keys": true,
++                                    "properties": {
++                                        "project_id": {
++                                            "type": "string"
++                                        },
++                                        "environment": {
++                                            "type": "string"
++                                        },
++                                        "secret_path": {
++                                            "type": "string"
++                                        },
++                                        "mount": {
++                                            "type": "string"
++                                        },
++                                        "path": {
++                                            "type": "string"
++                                        },
++                                        "project": {
++                                            "type": "string"
++                                        },
++                                        "config": {
++                                            "type": "string"
++                                        }
++                                    }
+                                 }
+                             }
+                         },
+@@ -1396,7 +1474,33 @@
+                                         "type": "string"
+                                     },
+                                     "settings": {
+-                                        "type": "object"
++                                        "type": "object",
++                                        "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                        "additionalProperties": false,
++                                        "x-provider-keys": true,
++                                        "properties": {
++                                            "project_id": {
++                                                "type": "string"
++                                            },
++                                            "environment": {
++                                                "type": "string"
++                                            },
++                                            "secret_path": {
++                                                "type": "string"
++                                            },
++                                            "mount": {
++                                                "type": "string"
++                                            },
++                                            "path": {
++                                                "type": "string"
++                                            },
++                                            "project": {
++                                                "type": "string"
++                                            },
++                                            "config": {
++                                                "type": "string"
++                                            }
++                                        }
+                                     }
+                                 }
+                             }
+@@ -1977,7 +2081,33 @@
+                                     "type": "string"
+                                 },
+                                 "settings": {
+-                                    "type": "object"
++                                    "type": "object",
++                                    "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                    "additionalProperties": false,
++                                    "x-provider-keys": true,
++                                    "properties": {
++                                        "project_id": {
++                                            "type": "string"
++                                        },
++                                        "environment": {
++                                            "type": "string"
++                                        },
++                                        "secret_path": {
++                                            "type": "string"
++                                        },
++                                        "mount": {
++                                            "type": "string"
++                                        },
++                                        "path": {
++                                            "type": "string"
++                                        },
++                                        "project": {
++                                            "type": "string"
++                                        },
++                                        "config": {
++                                            "type": "string"
++                                        }
++                                    }
+                                 }
+                             }
+                         },
+@@ -1999,7 +2129,33 @@
+                                         "type": "string"
+                                     },
+                                     "settings": {
+-                                        "type": "object"
++                                        "type": "object",
++                                        "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                        "additionalProperties": false,
++                                        "x-provider-keys": true,
++                                        "properties": {
++                                            "project_id": {
++                                                "type": "string"
++                                            },
++                                            "environment": {
++                                                "type": "string"
++                                            },
++                                            "secret_path": {
++                                                "type": "string"
++                                            },
++                                            "mount": {
++                                                "type": "string"
++                                            },
++                                            "path": {
++                                                "type": "string"
++                                            },
++                                            "project": {
++                                                "type": "string"
++                                            },
++                                            "config": {
++                                                "type": "string"
++                                            }
++                                        }
+                                     }
+                                 }
+                             }
+@@ -2494,7 +2650,33 @@
+                                     "type": "string"
+                                 },
+                                 "settings": {
+-                                    "type": "object"
++                                    "type": "object",
++                                    "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                    "additionalProperties": false,
++                                    "x-provider-keys": true,
++                                    "properties": {
++                                        "project_id": {
++                                            "type": "string"
++                                        },
++                                        "environment": {
++                                            "type": "string"
++                                        },
++                                        "secret_path": {
++                                            "type": "string"
++                                        },
++                                        "mount": {
++                                            "type": "string"
++                                        },
++                                        "path": {
++                                            "type": "string"
++                                        },
++                                        "project": {
++                                            "type": "string"
++                                        },
++                                        "config": {
++                                            "type": "string"
++                                        }
++                                    }
+                                 }
+                             }
+                         },
+@@ -2516,7 +2698,33 @@
+                                         "type": "string"
+                                     },
+                                     "settings": {
+-                                        "type": "object"
++                                        "type": "object",
++                                        "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                        "additionalProperties": false,
++                                        "x-provider-keys": true,
++                                        "properties": {
++                                            "project_id": {
++                                                "type": "string"
++                                            },
++                                            "environment": {
++                                                "type": "string"
++                                            },
++                                            "secret_path": {
++                                                "type": "string"
++                                            },
++                                            "mount": {
++                                                "type": "string"
++                                            },
++                                            "path": {
++                                                "type": "string"
++                                            },
++                                            "project": {
++                                                "type": "string"
++                                            },
++                                            "config": {
++                                                "type": "string"
++                                            }
++                                        }
+                                     }
+                                 }
+                             }
+@@ -3011,7 +3219,33 @@
+                                     "type": "string"
+                                 },
+                                 "settings": {
+-                                    "type": "object"
++                                    "type": "object",
++                                    "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                    "additionalProperties": false,
++                                    "x-provider-keys": true,
++                                    "properties": {
++                                        "project_id": {
++                                            "type": "string"
++                                        },
++                                        "environment": {
++                                            "type": "string"
++                                        },
++                                        "secret_path": {
++                                            "type": "string"
++                                        },
++                                        "mount": {
++                                            "type": "string"
++                                        },
++                                        "path": {
++                                            "type": "string"
++                                        },
++                                        "project": {
++                                            "type": "string"
++                                        },
++                                        "config": {
++                                            "type": "string"
++                                        }
++                                    }
+                                 }
+                             }
+                         },
+@@ -3033,7 +3267,33 @@
+                                         "type": "string"
+                                     },
+                                     "settings": {
+-                                        "type": "object"
++                                        "type": "object",
++                                        "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                        "additionalProperties": false,
++                                        "x-provider-keys": true,
++                                        "properties": {
++                                            "project_id": {
++                                                "type": "string"
++                                            },
++                                            "environment": {
++                                                "type": "string"
++                                            },
++                                            "secret_path": {
++                                                "type": "string"
++                                            },
++                                            "mount": {
++                                                "type": "string"
++                                            },
++                                            "path": {
++                                                "type": "string"
++                                            },
++                                            "project": {
++                                                "type": "string"
++                                            },
++                                            "config": {
++                                                "type": "string"
++                                            }
++                                        }
+                                     }
+                                 }
+                             }
+@@ -3516,7 +3776,33 @@
+                                     "type": "string"
+                                 },
+                                 "settings": {
+-                                    "type": "object"
++                                    "type": "object",
++                                    "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                    "additionalProperties": false,
++                                    "x-provider-keys": true,
++                                    "properties": {
++                                        "project_id": {
++                                            "type": "string"
++                                        },
++                                        "environment": {
++                                            "type": "string"
++                                        },
++                                        "secret_path": {
++                                            "type": "string"
++                                        },
++                                        "mount": {
++                                            "type": "string"
++                                        },
++                                        "path": {
++                                            "type": "string"
++                                        },
++                                        "project": {
++                                            "type": "string"
++                                        },
++                                        "config": {
++                                            "type": "string"
++                                        }
++                                    }
+                                 }
+                             }
+                         },
+@@ -3538,7 +3824,33 @@
+                                         "type": "string"
+                                     },
+                                     "settings": {
+-                                        "type": "object"
++                                        "type": "object",
++                                        "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                        "additionalProperties": false,
++                                        "x-provider-keys": true,
++                                        "properties": {
++                                            "project_id": {
++                                                "type": "string"
++                                            },
++                                            "environment": {
++                                                "type": "string"
++                                            },
++                                            "secret_path": {
++                                                "type": "string"
++                                            },
++                                            "mount": {
++                                                "type": "string"
++                                            },
++                                            "path": {
++                                                "type": "string"
++                                            },
++                                            "project": {
++                                                "type": "string"
++                                            },
++                                            "config": {
++                                                "type": "string"
++                                            }
++                                        }
+                                     }
+                                 }
+                             }
+@@ -4015,7 +4327,33 @@
+                                     "type": "string"
+                                 },
+                                 "settings": {
+-                                    "type": "object"
++                                    "type": "object",
++                                    "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                    "additionalProperties": false,
++                                    "x-provider-keys": true,
++                                    "properties": {
++                                        "project_id": {
++                                            "type": "string"
++                                        },
++                                        "environment": {
++                                            "type": "string"
++                                        },
++                                        "secret_path": {
++                                            "type": "string"
++                                        },
++                                        "mount": {
++                                            "type": "string"
++                                        },
++                                        "path": {
++                                            "type": "string"
++                                        },
++                                        "project": {
++                                            "type": "string"
++                                        },
++                                        "config": {
++                                            "type": "string"
++                                        }
++                                    }
+                                 }
+                             }
+                         },
+@@ -4037,7 +4375,33 @@
+                                         "type": "string"
+                                     },
+                                     "settings": {
+-                                        "type": "object"
++                                        "type": "object",
++                                        "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                        "additionalProperties": false,
++                                        "x-provider-keys": true,
++                                        "properties": {
++                                            "project_id": {
++                                                "type": "string"
++                                            },
++                                            "environment": {
++                                                "type": "string"
++                                            },
++                                            "secret_path": {
++                                                "type": "string"
++                                            },
++                                            "mount": {
++                                                "type": "string"
++                                            },
++                                            "path": {
++                                                "type": "string"
++                                            },
++                                            "project": {
++                                                "type": "string"
++                                            },
++                                            "config": {
++                                                "type": "string"
++                                            }
++                                        }
+                                     }
+                                 }
+                             }
+@@ -4508,7 +4872,33 @@
+                                     "type": "string"
+                                 },
+                                 "settings": {
+-                                    "type": "object"
++                                    "type": "object",
++                                    "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                    "additionalProperties": false,
++                                    "x-provider-keys": true,
++                                    "properties": {
++                                        "project_id": {
++                                            "type": "string"
++                                        },
++                                        "environment": {
++                                            "type": "string"
++                                        },
++                                        "secret_path": {
++                                            "type": "string"
++                                        },
++                                        "mount": {
++                                            "type": "string"
++                                        },
++                                        "path": {
++                                            "type": "string"
++                                        },
++                                        "project": {
++                                            "type": "string"
++                                        },
++                                        "config": {
++                                            "type": "string"
++                                        }
++                                    }
+                                 }
+                             }
+                         },
+@@ -4530,7 +4920,33 @@
+                                         "type": "string"
+                                     },
+                                     "settings": {
+-                                        "type": "object"
++                                        "type": "object",
++                                        "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                        "additionalProperties": false,
++                                        "x-provider-keys": true,
++                                        "properties": {
++                                            "project_id": {
++                                                "type": "string"
++                                            },
++                                            "environment": {
++                                                "type": "string"
++                                            },
++                                            "secret_path": {
++                                                "type": "string"
++                                            },
++                                            "mount": {
++                                                "type": "string"
++                                            },
++                                            "path": {
++                                                "type": "string"
++                                            },
++                                            "project": {
++                                                "type": "string"
++                                            },
++                                            "config": {
++                                                "type": "string"
++                                            }
++                                        }
+                                     }
+                                 }
+                             }
+@@ -4989,7 +5405,33 @@
+                                     "type": "string"
+                                 },
+                                 "settings": {
+-                                    "type": "object"
++                                    "type": "object",
++                                    "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                    "additionalProperties": false,
++                                    "x-provider-keys": true,
++                                    "properties": {
++                                        "project_id": {
++                                            "type": "string"
++                                        },
++                                        "environment": {
++                                            "type": "string"
++                                        },
++                                        "secret_path": {
++                                            "type": "string"
++                                        },
++                                        "mount": {
++                                            "type": "string"
++                                        },
++                                        "path": {
++                                            "type": "string"
++                                        },
++                                        "project": {
++                                            "type": "string"
++                                        },
++                                        "config": {
++                                            "type": "string"
++                                        }
++                                    }
+                                 }
+                             }
+                         },
+@@ -5011,7 +5453,33 @@
+                                         "type": "string"
+                                     },
+                                     "settings": {
+-                                        "type": "object"
++                                        "type": "object",
++                                        "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                        "additionalProperties": false,
++                                        "x-provider-keys": true,
++                                        "properties": {
++                                            "project_id": {
++                                                "type": "string"
++                                            },
++                                            "environment": {
++                                                "type": "string"
++                                            },
++                                            "secret_path": {
++                                                "type": "string"
++                                            },
++                                            "mount": {
++                                                "type": "string"
++                                            },
++                                            "path": {
++                                                "type": "string"
++                                            },
++                                            "project": {
++                                                "type": "string"
++                                            },
++                                            "config": {
++                                                "type": "string"
++                                            }
++                                        }
+                                     }
+                                 }
+                             }
+@@ -5488,7 +5956,33 @@
+                                     "type": "string"
+                                 },
+                                 "settings": {
+-                                    "type": "object"
++                                    "type": "object",
++                                    "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                    "additionalProperties": false,
++                                    "x-provider-keys": true,
++                                    "properties": {
++                                        "project_id": {
++                                            "type": "string"
++                                        },
++                                        "environment": {
++                                            "type": "string"
++                                        },
++                                        "secret_path": {
++                                            "type": "string"
++                                        },
++                                        "mount": {
++                                            "type": "string"
++                                        },
++                                        "path": {
++                                            "type": "string"
++                                        },
++                                        "project": {
++                                            "type": "string"
++                                        },
++                                        "config": {
++                                            "type": "string"
++                                        }
++                                    }
+                                 }
+                             }
+                         },
+@@ -5510,7 +6004,33 @@
+                                         "type": "string"
+                                     },
+                                     "settings": {
+-                                        "type": "object"
++                                        "type": "object",
++                                        "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                        "additionalProperties": false,
++                                        "x-provider-keys": true,
++                                        "properties": {
++                                            "project_id": {
++                                                "type": "string"
++                                            },
++                                            "environment": {
++                                                "type": "string"
++                                            },
++                                            "secret_path": {
++                                                "type": "string"
++                                            },
++                                            "mount": {
++                                                "type": "string"
++                                            },
++                                            "path": {
++                                                "type": "string"
++                                            },
++                                            "project": {
++                                                "type": "string"
++                                            },
++                                            "config": {
++                                                "type": "string"
++                                            }
++                                        }
+                                     }
+                                 }
+                             }
+@@ -5945,7 +6465,33 @@
+                                     "type": "string"
+                                 },
+                                 "settings": {
+-                                    "type": "object"
++                                    "type": "object",
++                                    "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                    "additionalProperties": false,
++                                    "x-provider-keys": true,
++                                    "properties": {
++                                        "project_id": {
++                                            "type": "string"
++                                        },
++                                        "environment": {
++                                            "type": "string"
++                                        },
++                                        "secret_path": {
++                                            "type": "string"
++                                        },
++                                        "mount": {
++                                            "type": "string"
++                                        },
++                                        "path": {
++                                            "type": "string"
++                                        },
++                                        "project": {
++                                            "type": "string"
++                                        },
++                                        "config": {
++                                            "type": "string"
++                                        }
++                                    }
+                                 }
+                             }
+                         },
+@@ -5967,7 +6513,33 @@
+                                         "type": "string"
+                                     },
+                                     "settings": {
+-                                        "type": "object"
++                                        "type": "object",
++                                        "description": "Infisical: project_id, environment, secret_path. Vault: mount, path. Doppler service account: project, config.",
++                                        "additionalProperties": false,
++                                        "x-provider-keys": true,
++                                        "properties": {
++                                            "project_id": {
++                                                "type": "string"
++                                            },
++                                            "environment": {
++                                                "type": "string"
++                                            },
++                                            "secret_path": {
++                                                "type": "string"
++                                            },
++                                            "mount": {
++                                                "type": "string"
++                                            },
++                                            "path": {
++                                                "type": "string"
++                                            },
++                                            "project": {
++                                                "type": "string"
++                                            },
++                                            "config": {
++                                                "type": "string"
++                                            }
++                                        }
+                                     }
+                                 }
+                             }
+diff --git a/tests/Feature/ProjectConfig/ConfigPlannerTest.php b/tests/Feature/ProjectConfig/ConfigPlannerTest.php
+index 99a7506..53fc92b 100644
+--- a/tests/Feature/ProjectConfig/ConfigPlannerTest.php
++++ b/tests/Feature/ProjectConfig/ConfigPlannerTest.php
+@@ -3,7 +3,9 @@
+ use App\Models\Application;
+ use App\Models\EnvironmentConfigLink;
+ use App\Models\EnvironmentVariable;
++use App\Models\IntegrationToken;
+ use App\Models\Server;
++use App\Models\User;
+ use App\Services\ProjectConfig\AdapterRegistry;
+ use App\Services\ProjectConfig\ApplyContext;
+ use App\Services\ProjectConfig\ConfigParser;
+@@ -234,3 +236,158 @@ function plannerKinds(ConfigPlan $plan): array
+ 
+     expect(array_map(fn ($error) => $error->path, $plan->errors))->toContain('resources.api.secret_manager.0.extra');
+ });
++
++function plannerSettingsErrors(string $provider, mixed $secretManager, string $tokenValue = 'tok'): array
++{
++    IntegrationToken::factory()->create(['team_id' => test()->fx['team']->id, 'provider' => $provider, 'name' => 'src', 'token' => $tokenValue, 'capabilities' => ['secrets']]);
++    plannerApp();
++    $plan = plannerPlan(['api' => plannerResource(['secret_manager' => $secretManager])]);
++
++    return array_map(fn ($error) => $error->path, $plan->errors);
++}
++
++it('reports one error for an unknown secret manager setting', function () {
++    $paths = plannerSettingsErrors('infisical', ['token' => 'src', 'settings' => ['project_id' => 'p', 'environment' => 'prod', 'secretPath' => '/app']]);
++
++    expect($paths)->toBe(['resources.api.secret_manager.settings.secretPath']);
++});
++
++it('accepts the snake_case infisical settings and a missing secret_path', function () {
++    expect(plannerSettingsErrors('infisical', ['token' => 'src', 'settings' => ['project_id' => 'p', 'environment' => 'prod', 'secret_path' => '/app']]))->toBe([]);
++});
++
++it('reports one error for each missing required setting, with the list form path', function () {
++    expect(plannerSettingsErrors('infisical', [['name' => 'a', 'token' => 'src']]))
++        ->toBe(['resources.api.secret_manager.0.settings.project_id', 'resources.api.secret_manager.0.settings.environment']);
++});
++
++it('reports a wrong and a missing vault setting separately', function () {
++    expect(plannerSettingsErrors('vault', ['token' => 'src', 'settings' => ['mount' => 'kv', 'bad' => 'x']]))
++        ->toBe(['resources.api.secret_manager.settings.bad', 'resources.api.secret_manager.settings.path']);
++});
++
++it('accepts complete vault settings', function () {
++    expect(plannerSettingsErrors('vault', ['token' => 'src', 'settings' => ['mount' => 'kv', 'path' => 'app']]))->toBe([]);
++});
++
++it('reports settings that are not an object', function () {
++    expect(plannerSettingsErrors('vault', ['token' => 'src', 'settings' => 'x']))->toBe(['resources.api.secret_manager.settings']);
++});
++
++it('rejects any setting of a doppler service token and requires project and config for a service account', function () {
++    expect(plannerSettingsErrors('doppler', ['token' => 'src', 'settings' => ['project' => 'p']], 'dp.st.x'))->toBe(['resources.api.secret_manager.settings.project']);
++});
++
++it('requires project and config for a doppler service account', function () {
++    expect(plannerSettingsErrors('doppler', ['token' => 'src'], 'dp.sa.x'))
++        ->toBe(['resources.api.secret_manager.settings.project', 'resources.api.secret_manager.settings.config']);
++});
++
++it('gives only the token error when the token is not found', function () {
++    plannerApp();
++    $plan = plannerPlan(['api' => plannerResource(['secret_manager' => ['token' => 'missing', 'settings' => ['x' => 1]]])]);
++
++    expect(array_map(fn ($error) => $error->path, $plan->errors))->toBe(['resources.api.secret_manager.token']);
++});
++
++const PLANNER_COMPOSE = "services:\n  app:\n    image: 'nginx:alpine'\n  worker:\n    image: 'busybox:latest'\n";
++
++function plannerErrorPaths(ConfigPlan $plan): array
++{
++    return array_map(fn ($error) => $error->path, $plan->errors);
++}
++
++it('rejects an unknown containers name of a service and accepts known names and an empty list', function () {
++    $service = fn (array $containers) => ['type' => 'service', 'server' => 'prod-1', 'compose' => PLANNER_COMPOSE, 'env' => ['QUEUE' => ['value' => 'x', 'containers' => $containers, 'preview' => ['value' => 'y', 'containers' => $containers]]]];
++
++    $plan = plannerPlan(['stack' => $service(['wroker'])]);
++    expect(plannerErrorPaths($plan))->toBe(['resources.stack.env.QUEUE.containers', 'resources.stack.env.QUEUE.preview.containers'])
++        ->and($plan->errors[0]->message)->toContain('"wroker"');
++    expect(plannerPlan(['stack' => $service(['worker'])])->errors)->toBe([])
++        ->and(plannerPlan(['stack' => $service([])])->errors)->toBe([]);
++});
++
++it('gives no containers error when the compose file of a service does not parse', function () {
++    $plan = plannerPlan(['stack' => ['type' => 'service', 'server' => 'prod-1', 'compose' => "services: [\n", 'env' => ['Q' => ['value' => 'x', 'containers' => ['wroker']]]]]);
++
++    expect(plannerErrorPaths($plan))->not->toContain('resources.stack.env.Q.containers');
++});
++
++it('rejects containers on an application that is not docker compose and on a database', function () {
++    plannerApp();
++    $plan = plannerPlan(['api' => plannerResource(['env' => ['Q' => ['value' => 'x', 'containers' => ['app']]]]), 'db' => ['type' => 'postgresql', 'server' => 'prod-1', 'env' => ['Q' => ['value' => 'x', 'containers' => ['app']]]]]);
++
++    expect(plannerErrorPaths($plan))->toContain('resources.api.env.Q.containers', 'resources.db.env.Q.containers');
++});
++
++it('warns about an unknown containers name of a loaded docker compose application and never fails', function () {
++    plannerApp(['build_pack' => 'dockercompose', 'docker_compose_raw' => PLANNER_COMPOSE]);
++    $plan = plannerPlan(['api' => plannerResource(['build' => ['pack' => 'dockercompose'], 'env' => ['Q' => ['value' => 'x', 'containers' => ['worker', 'wroker']]]])]);
++
++    $matching = array_values(array_filter($plan->warnings, fn ($warning) => str_starts_with($warning, 'resources.api.env.Q.containers')));
++    expect($matching)->toHaveCount(1)
++        ->and($matching[0])->toContain('"wroker"')->not->toContain('"worker"')
++        ->and(plannerErrorPaths($plan))->not->toContain('resources.api.env.Q.containers');
++});
++
++it('gives no containers warning for a docker compose application without a loaded file or a new one', function () {
++    $resource = plannerResource(['build' => ['pack' => 'dockercompose'], 'env' => ['Q' => ['value' => 'x', 'containers' => ['wroker']]]]);
++
++    $new = plannerPlan(['api' => $resource]);
++    expect(array_filter($new->warnings, fn ($w) => str_contains($w, 'containers')))->toBe([]);
++
++    plannerApp(['build_pack' => 'dockercompose', 'docker_compose_raw' => null]);
++    $unloaded = plannerPlan(['api' => $resource]);
++    expect(array_filter($unloaded->warnings, fn ($w) => str_contains($w, 'containers')))->toBe([])
++        ->and(plannerErrorPaths($unloaded))->not->toContain('resources.api.env.Q.containers');
++});
++
++it('warns about an unknown preview containers name of a docker compose application', function () {
++    plannerApp(['build_pack' => 'dockercompose', 'docker_compose_raw' => PLANNER_COMPOSE]);
++    $plan = plannerPlan(['api' => plannerResource(['build' => ['pack' => 'dockercompose'], 'env' => ['Q' => ['value' => 'x', 'preview' => ['value' => 'y', 'containers' => ['wroker']]]]])]);
++
++    $matching = array_values(array_filter($plan->warnings, fn ($warning) => str_starts_with($warning, 'resources.api.env.Q.preview.containers')));
++    expect($matching)->toHaveCount(1)
++        ->and($matching[0])->toContain('"wroker"')
++        ->and(plannerErrorPaths($plan))->toBe([]);
++});
++
++it('gives no containers warning when the stored application is not docker compose yet', function () {
++    plannerApp(['build_pack' => 'dockerfile', 'docker_compose_raw' => PLANNER_COMPOSE]);
++    $plan = plannerPlan(['api' => plannerResource(['build' => ['pack' => 'dockercompose'], 'env' => ['Q' => ['value' => 'x', 'containers' => ['wroker']]]])]);
++
++    expect(array_filter($plan->warnings, fn ($w) => str_contains($w, 'containers')))->toBe([]);
++});
++
++it('gives no containers warning in a template plan', function () {
++    plannerApp(['build_pack' => 'dockercompose', 'docker_compose_raw' => PLANNER_COMPOSE]);
++    $link = EnvironmentConfigLink::query()->where('environment_id', $this->fx['environment']->id)->firstOrFail();
++    $ctx = ApplyContext::forTemplate($link, User::factory()->create());
++    $file = ['version' => 1, 'resources' => ['api' => plannerResource(['build' => ['pack' => 'dockercompose'], 'env' => ['Q' => ['value' => 'x', 'containers' => ['wroker']]]])], 'environments' => ['production' => ['branch' => 'main']]];
++    $resolved = app(ConfigResolver::class)->forBranch(app(ConfigParser::class)->parse(json_encode($file)), 'main');
++
++    expect(array_filter(app(ConfigPlanner::class)->plan($resolved, $ctx)->warnings, fn ($w) => str_contains($w, 'containers')))->toBe([]);
++});
++
++it('rejects a preview containers name on a database and on an application that is not docker compose', function () {
++    plannerApp();
++    $env = ['Q' => ['value' => 'x', 'preview' => ['value' => 'y', 'containers' => ['app']]]];
++    $plan = plannerPlan(['api' => plannerResource(['env' => $env]), 'db' => ['type' => 'postgresql', 'server' => 'prod-1', 'env' => $env]]);
++
++    expect(plannerErrorPaths($plan))->toContain('resources.api.env.Q.preview.containers', 'resources.db.env.Q.preview.containers');
++});
++
++it('checks secret manager settings of a service and of a database', function () {
++    IntegrationToken::factory()->create(['team_id' => $this->fx['team']->id, 'provider' => 'infisical', 'name' => 'src', 'token' => 'tok', 'capabilities' => ['secrets']]);
++    $manager = ['token' => 'src', 'settings' => ['project_id' => 'p', 'environment' => 'prod', 'secretPath' => '/app']];
++    $plan = plannerPlan([
++        'stack' => ['type' => 'service', 'server' => 'prod-1', 'compose' => PLANNER_COMPOSE, 'secret_manager' => $manager],
++        'db' => ['type' => 'postgresql', 'server' => 'prod-1', 'secret_manager' => $manager],
++    ]);
++
++    expect(plannerErrorPaths($plan))->toContain('resources.stack.secret_manager.settings.secretPath', 'resources.db.secret_manager.settings.secretPath');
++});
++
++it('reports every setting of a doppler token of an unknown type', function () {
++    expect(plannerSettingsErrors('doppler', ['token' => 'src', 'settings' => ['project' => 'p']], 'other-token'))->toBe(['resources.api.secret_manager.settings.project']);
++});

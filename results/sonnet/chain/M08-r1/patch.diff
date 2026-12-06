@@ -1,0 +1,951 @@
+diff --git a/app/Jobs/SendRecordsToSearch.php b/app/Jobs/SendRecordsToSearch.php
+new file mode 100644
+index 0000000..4c367d4
+--- /dev/null
++++ b/app/Jobs/SendRecordsToSearch.php
+@@ -0,0 +1,20 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace App\Jobs;
++
++use Laravel\Scout\Jobs\MakeSearchableUniquely;
++
++/**
++ * Queue the indexing of records for search, once the transaction that wrote them has committed. A worker that read the job earlier would find no row, index nothing and release the unique lock, so the sync dispatched after the commit would be absorbed.
++ */
++class SendRecordsToSearch extends MakeSearchableUniquely
++{
++    public $afterCommit = true;
++}
+diff --git a/app/Jobs/WithdrawRecordsFromSearch.php b/app/Jobs/WithdrawRecordsFromSearch.php
+new file mode 100644
+index 0000000..ad6f7ca
+--- /dev/null
++++ b/app/Jobs/WithdrawRecordsFromSearch.php
+@@ -0,0 +1,20 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace App\Jobs;
++
++use Laravel\Scout\Jobs\RemoveFromSearchUniquely;
++
++/**
++ * Queue the removal of records from search, once the transaction that changed them has committed, so the removal never runs ahead of the data it follows.
++ */
++class WithdrawRecordsFromSearch extends RemoveFromSearchUniquely
++{
++    public $afterCommit = true;
++}
+diff --git a/app/Providers/AppServiceProvider.php b/app/Providers/AppServiceProvider.php
+index 79dae72..df0e958 100644
+--- a/app/Providers/AppServiceProvider.php
++++ b/app/Providers/AppServiceProvider.php
+@@ -19,6 +19,8 @@
+ use App\Http\Responses\PasskeyConfirmationResponse;
+ use App\Http\Responses\PasskeyDeletedResponse;
+ use App\Http\Responses\PasskeyLoginResponse;
++use App\Jobs\SendRecordsToSearch;
++use App\Jobs\WithdrawRecordsFromSearch;
+ use App\Models\Account;
+ use App\Models\OAuthConnection;
+ use App\Models\Passkey;
+@@ -74,8 +76,6 @@
+ use Laravel\Sanctum\PersonalAccessToken;
+ use Laravel\Sanctum\Sanctum;
+ use Laravel\Scout\EngineManager;
+-use Laravel\Scout\Jobs\MakeSearchableUniquely;
+-use Laravel\Scout\Jobs\RemoveFromSearchUniquely;
+ use Laravel\Scout\Scout;
+ use Monicahq\Cloudflare\Facades\CloudflareProxies;
+ use Monicahq\Cloudflare\LaravelCloudflare;
+@@ -235,8 +235,8 @@ private function configureAssets(): void
+      */
+     private function configureSearch(): void
+     {
+-        Scout::makeSearchableUsing(MakeSearchableUniquely::class);
+-        Scout::removeFromSearchUsing(RemoveFromSearchUniquely::class);
++        Scout::makeSearchableUsing(SendRecordsToSearch::class);
++        Scout::removeFromSearchUsing(WithdrawRecordsFromSearch::class);
+ 
+         $this->app->make(EngineManager::class)->extend('database', fn (): MaterializedDatabaseEngine => new MaterializedDatabaseEngine);
+     }
+diff --git a/changelog/2026-12-06-01M9A0C7R5H3Q8W2E4T6Y1ZXKD-contact-search-sync.md b/changelog/2026-12-06-01M9A0C7R5H3Q8W2E4T6Y1ZXKD-contact-search-sync.md
+new file mode 100644
+index 0000000..7d2bba1
+--- /dev/null
++++ b/changelog/2026-12-06-01M9A0C7R5H3Q8W2E4T6Y1ZXKD-contact-search-sync.md
+@@ -0,0 +1,8 @@
++---
++id: 01M9A0C7R5H3Q8W2E4T6Y1ZXKD
++title: Contacts you just created now appear in the global search
++type: fix
++area: Contacts
++published_at: 2026-12-06T09:00:00Z
++---
++A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.
+diff --git a/lang/ar_SA.json b/lang/ar_SA.json
+index 0997ea7..cc178e9 100644
+--- a/lang/ar_SA.json
++++ b/lang/ar_SA.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "الرمز في طريقه إليك. اكتبه هنا.",
+     "A colour value, picked rather than typed.": "قيمة لون، تُختار بدلًا من أن تُكتب.",
+     "A contact": "جهة اتصال",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "قد تغيب جهة اتصال أُنشئت عبر واجهة API أو النموذج عن البحث العام إلى أن تتغير مرة أخرى. يُحدَّث البحث الآن بعد حفظ جهة الاتصال فقط، لذلك تظهر جهة الاتصال الجديدة فورًا. تُعاد جهات الاتصال الغائبة بالفعل عندما يشغّل مسؤول إعادة بناء فهرس البحث.",
+     "A contact holds at most twenty ways of writing its name.": "تحتوي جهة الاتصال على عشرين طريقة لكتابة اسمها كحد أقصى.",
+     "A contact page shows age and the coming birthday": "تعرض صفحة جهة الاتصال العمر وعيد الميلاد القادم",
+     "A copy of the page as it is now is kept in its version history.": "تُحفظ نسخة من الصفحة بحالتها الحالية في سجل إصداراتها.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "لا يمكن دمج جهات الاتصال أثناء كتابة استيراد في خزنتها",
+     "Contacts here start from :name.": "تبدأ جهات الاتصال هنا من :name.",
+     "Contacts using other templates show a dash.": "تعرض جهات الاتصال التي تستخدم قوالب أخرى شرطة.",
++    "Contacts you just created now appear in the global search": "تظهر جهات الاتصال التي أنشأتها للتو الآن في البحث العام",
+     "Contacts, their relationships and everything written about them.": "جهات الاتصال وعلاقاتها وكل ما كُتب عنها.",
+     "Content": "المحتوى",
+     "Contents": "المحتويات",
+diff --git a/lang/bn_BD.json b/lang/bn_BD.json
+index 3c1ebc8..98152cc 100644
+--- a/lang/bn_BD.json
++++ b/lang/bn_BD.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "একটি কোড পথে আছে। সেটি এখানে আবার লিখুন।",
+     "A colour value, picked rather than typed.": "টাইপ না করে বেছে নেওয়া একটি রঙের মান।",
+     "A contact": "একটি পরিচিতি",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "API বা ফর্মের মাধ্যমে তৈরি করা কোনো পরিচিতি আবার পরিবর্তিত না হওয়া পর্যন্ত গ্লোবাল অনুসন্ধানে অনুপস্থিত থাকতে পারত। এখন পরিচিতি সংরক্ষণ হওয়ার পরেই অনুসন্ধান হালনাগাদ হয়, তাই নতুন পরিচিতি সঙ্গে সঙ্গে দেখা যায়। যে পরিচিতিগুলো ইতিমধ্যে অনুপস্থিত, প্রশাসক অনুসন্ধান সূচক পুনর্গঠন চালালে সেগুলো আবার যোগ হবে।",
+     "A contact holds at most twenty ways of writing its name.": "একটি পরিচিতির নাম লেখার সর্বোচ্চ বিশটি ধরন থাকতে পারে।",
+     "A contact page shows age and the coming birthday": "পরিচিতির পাতায় বয়স ও আসন্ন জন্মদিন দেখা যায়",
+     "A copy of the page as it is now is kept in its version history.": "পাতাটির বর্তমান অবস্থার একটি অনুলিপি সংস্করণের ইতিহাসে রাখা হয়।",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "সিন্দুকে আমদানি লেখা চলাকালীন তার পরিচিতিগুলো মেলানো যায় না",
+     "Contacts here start from :name.": "এখানের পরিচিতিরা :name থেকে শুরু হয়।",
+     "Contacts using other templates show a dash.": "অন্য টেমপ্লেট ব্যবহারকারী পরিচিতিতে একটি ড্যাশ দেখায়।",
++    "Contacts you just created now appear in the global search": "আপনি এইমাত্র যে পরিচিতি তৈরি করেছেন তা এখন গ্লোবাল অনুসন্ধানে দেখা যায়",
+     "Contacts, their relationships and everything written about them.": "পরিচিতি, তাদের সম্পর্ক এবং তাদের সম্পর্কে লেখা সবকিছু।",
+     "Content": "বিষয়বস্তু",
+     "Contents": "সূচিপত্র",
+diff --git a/lang/ca_ES.json b/lang/ca_ES.json
+index 0498473..ac0abe0 100644
+--- a/lang/ca_ES.json
++++ b/lang/ca_ES.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Hi ha un codi en camí. Escriu-lo aquí.",
+     "A colour value, picked rather than typed.": "Un valor de color, que es tria en lloc d’escriure’l.",
+     "A contact": "Un contacte",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Un contacte creat mitjançant l’API o el formulari podia faltar a la cerca global fins que tornés a canviar. Ara la cerca s’actualitza només després de desar el contacte, de manera que un contacte nou apareix a l’instant. Els contactes que ja hi falten es tornen a afegir quan un administrador executa la reconstrucció de l’índex de cerca.",
+     "A contact holds at most twenty ways of writing its name.": "Un contacte té com a màxim vint maneres d’escriure el seu nom.",
+     "A contact page shows age and the coming birthday": "La fitxa d’un contacte mostra l’edat i el proper aniversari",
+     "A copy of the page as it is now is kept in its version history.": "Es conserva una còpia de la pàgina tal com és ara a l’historial de versions.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Els contactes no es poden fusionar mentre una importació escriu a la seva caixa forta",
+     "Contacts here start from :name.": "Els contactes d’aquí comencen a partir de :name.",
+     "Contacts using other templates show a dash.": "Els contactes que fan servir altres plantilles mostren un guió.",
++    "Contacts you just created now appear in the global search": "Els contactes que acabeu de crear ara apareixen a la cerca global",
+     "Contacts, their relationships and everything written about them.": "Els contactes, les seves relacions i tot el que s’ha escrit sobre ells.",
+     "Content": "Contingut",
+     "Contents": "Índex",
+diff --git a/lang/da_DK.json b/lang/da_DK.json
+index 1d6e22f..303ba8c 100644
+--- a/lang/da_DK.json
++++ b/lang/da_DK.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "En kode er på vej. Skriv den her.",
+     "A colour value, picked rather than typed.": "En farveværdi, der vælges frem for at blive skrevet.",
+     "A contact": "En kontakt",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "En kontakt oprettet via API’et eller formularen kunne mangle i den globale søgning, indtil den blev ændret igen. Søgningen opdateres nu først, når kontakten er gemt, så en ny kontakt vises med det samme. Kontakter, der allerede mangler, føjes til igen, når en administrator kører genopbygningen af søgeindekset.",
+     "A contact holds at most twenty ways of writing its name.": "En kontakt har højst tyve måder at skrive sit navn på.",
+     "A contact page shows age and the coming birthday": "En kontaktside viser alder og den kommende fødselsdag",
+     "A copy of the page as it is now is kept in its version history.": "En kopi af siden, som den er nu, gemmes i dens versionshistorik.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Kontakter kan ikke lægges sammen, mens en import skriver til deres boks",
+     "Contacts here start from :name.": "Kontakter her tager udgangspunkt i :name.",
+     "Contacts using other templates show a dash.": "Kontakter, der bruger andre skabeloner, viser en tankestreg.",
++    "Contacts you just created now appear in the global search": "Kontakter, du lige har oprettet, vises nu i den globale søgning",
+     "Contacts, their relationships and everything written about them.": "Kontakter, deres relationer og alt, der er skrevet om dem.",
+     "Content": "Indhold",
+     "Contents": "Indhold",
+diff --git a/lang/de_DE.json b/lang/de_DE.json
+index 968b3b5..36f0125 100644
+--- a/lang/de_DE.json
++++ b/lang/de_DE.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Ein Code ist unterwegs. Gib ihn hier wieder ein.",
+     "A colour value, picked rather than typed.": "Ein Farbwert, ausgewählt statt getippt.",
+     "A contact": "Ein Kontakt",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Ein Kontakt, der über die API oder das Formular erstellt wurde, konnte in der globalen Suche fehlen, bis er erneut geändert wurde. Die Suche wird jetzt erst aktualisiert, nachdem der Kontakt gespeichert wurde, sodass ein neuer Kontakt sofort erscheint. Kontakte, die bereits fehlen, werden wieder hinzugefügt, wenn ein Administrator den Neuaufbau des Suchindex ausführt.",
+     "A contact holds at most twenty ways of writing its name.": "Ein Kontakt hat höchstens zwanzig Schreibweisen seines Namens.",
+     "A contact page shows age and the coming birthday": "Die Kontaktseite zeigt Alter und bevorstehenden Geburtstag",
+     "A copy of the page as it is now is kept in its version history.": "Eine Kopie der Seite in ihrem jetzigen Zustand wird im Versionsverlauf aufbewahrt.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Kontakte können nicht zusammengeführt werden, solange ein Import in ihren Tresor schreibt",
+     "Contacts here start from :name.": "Hier notierte Kontakte beginnen mit :name.",
+     "Contacts using other templates show a dash.": "Kontakte mit anderen Vorlagen zeigen einen Strich.",
++    "Contacts you just created now appear in the global search": "Gerade erstellte Kontakte erscheinen jetzt in der globalen Suche",
+     "Contacts, their relationships and everything written about them.": "Kontakte, ihre Beziehungen und alles, was über sie geschrieben wurde.",
+     "Content": "Inhalt",
+     "Contents": "Inhalt",
+diff --git a/lang/el_GR.json b/lang/el_GR.json
+index 129c0f3..cf51575 100644
+--- a/lang/el_GR.json
++++ b/lang/el_GR.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Ένας κωδικός είναι καθ’ οδόν. Πληκτρολογήστε τον εδώ.",
+     "A colour value, picked rather than typed.": "Μια τιμή χρώματος, που επιλέγεται αντί να γραφτεί.",
+     "A contact": "Μια επαφή",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Μια επαφή που δημιουργήθηκε μέσω του API ή της φόρμας μπορούσε να λείπει από την καθολική αναζήτηση μέχρι να αλλάξει ξανά. Η αναζήτηση ενημερώνεται πλέον μόνο αφού αποθηκευτεί η επαφή, έτσι μια νέα επαφή εμφανίζεται αμέσως. Οι επαφές που λείπουν ήδη προστίθενται ξανά όταν ένας διαχειριστής εκτελέσει την ανακατασκευή του ευρετηρίου αναζήτησης.",
+     "A contact holds at most twenty ways of writing its name.": "Μια επαφή έχει το πολύ είκοσι τρόπους γραφής του ονόματός της.",
+     "A contact page shows age and the coming birthday": "Η σελίδα επαφής δείχνει την ηλικία και τα επόμενα γενέθλια",
+     "A copy of the page as it is now is kept in its version history.": "Ένα αντίγραφο της σελίδας όπως είναι τώρα διατηρείται στο ιστορικό εκδόσεων.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Οι επαφές δεν μπορούν να συγχωνευθούν ενώ μια εισαγωγή γράφει στο θησαυροφυλάκιό τους",
+     "Contacts here start from :name.": "Οι επαφές εδώ ξεκινούν από το :name.",
+     "Contacts using other templates show a dash.": "Οι επαφές που χρησιμοποιούν άλλα πρότυπα εμφανίζουν μια παύλα.",
++    "Contacts you just created now appear in the global search": "Οι επαφές που μόλις δημιουργήσατε εμφανίζονται πλέον στην καθολική αναζήτηση",
+     "Contacts, their relationships and everything written about them.": "Οι επαφές, οι σχέσεις τους και ό,τι έχει γραφτεί γι’ αυτές.",
+     "Content": "Περιεχόμενο",
+     "Contents": "Περιεχόμενα",
+diff --git a/lang/en.json b/lang/en.json
+index 4887ee2..1be9a72 100644
+--- a/lang/en.json
++++ b/lang/en.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "A code is on its way. Type it back here.",
+     "A colour value, picked rather than typed.": "A colour value, picked rather than typed.",
+     "A contact": "A contact",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.",
+     "A contact holds at most twenty ways of writing its name.": "A contact holds at most twenty ways of writing its name.",
+     "A contact page shows age and the coming birthday": "A contact page shows age and the coming birthday",
+     "A copy of the page as it is now is kept in its version history.": "A copy of the page as it is now is kept in its version history.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Contacts cannot be merged while an import writes into their vault",
+     "Contacts here start from :name.": "Contacts here start from :name.",
+     "Contacts using other templates show a dash.": "Contacts using other templates show a dash.",
++    "Contacts you just created now appear in the global search": "Contacts you just created now appear in the global search",
+     "Contacts, their relationships and everything written about them.": "Contacts, their relationships and everything written about them.",
+     "Content": "Content",
+     "Contents": "Contents",
+diff --git a/lang/es_ES.json b/lang/es_ES.json
+index fe4bfa8..28a5235 100644
+--- a/lang/es_ES.json
++++ b/lang/es_ES.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Un código va en camino. Escríbelo aquí.",
+     "A colour value, picked rather than typed.": "Un color, elegido en vez de escrito.",
+     "A contact": "Un contacto",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Un contacto creado mediante la API o el formulario podía faltar en la búsqueda global hasta que se modificaba de nuevo. Ahora la búsqueda se actualiza solo después de guardar el contacto, de modo que un contacto nuevo aparece al instante. Los contactos que ya faltan se vuelven a añadir cuando un administrador ejecuta la reconstrucción del índice de búsqueda.",
+     "A contact holds at most twenty ways of writing its name.": "Un contacto admite como máximo veinte formas de escribir su nombre.",
+     "A contact page shows age and the coming birthday": "La página de un contacto muestra la edad y el próximo cumpleaños",
+     "A copy of the page as it is now is kept in its version history.": "Se guarda una copia de la página tal como está ahora en su historial de versiones.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Los contactos no se pueden fusionar mientras una importación escribe en su bóveda",
+     "Contacts here start from :name.": "Los contactos escritos aquí empiezan con :name.",
+     "Contacts using other templates show a dash.": "Los contactos que usan otras plantillas muestran un guion.",
++    "Contacts you just created now appear in the global search": "Los contactos que acaba de crear ahora aparecen en la búsqueda global",
+     "Contacts, their relationships and everything written about them.": "Los contactos, sus relaciones y todo lo que se ha escrito sobre ellos.",
+     "Content": "Contenido",
+     "Contents": "Índice",
+diff --git a/lang/fi_FI.json b/lang/fi_FI.json
+index 030b840..57b7143 100644
+--- a/lang/fi_FI.json
++++ b/lang/fi_FI.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Koodi on matkalla. Kirjoita se tähän.",
+     "A colour value, picked rather than typed.": "Väriarvo, joka valitaan kirjoittamisen sijaan.",
+     "A contact": "Yhteystieto",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "API:n tai lomakkeen kautta luotu yhteystieto saattoi puuttua yleishausta, kunnes sitä muutettiin uudelleen. Haku päivitetään nyt vasta, kun yhteystieto on tallennettu, joten uusi yhteystieto näkyy heti. Jo puuttuvat yhteystiedot lisätään takaisin, kun ylläpitäjä suorittaa hakuindeksin uudelleenrakentamisen.",
+     "A contact holds at most twenty ways of writing its name.": "Yhteystiedolla on enintään kaksikymmentä tapaa kirjoittaa nimensä.",
+     "A contact page shows age and the coming birthday": "Yhteystiedon sivu näyttää iän ja lähestyvän syntymäpäivän",
+     "A copy of the page as it is now is kept in its version history.": "Kopio sivusta sellaisena kuin se nyt on, tallennetaan sen versiohistoriaan.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Yhteystietoja ei voi yhdistää, kun tuonti kirjoittaa niiden holviin",
+     "Contacts here start from :name.": "Täällä yhteystiedot alkavat mallista :name.",
+     "Contacts using other templates show a dash.": "Muita malleja käyttävien yhteystietojen kohdalla näkyy viiva.",
++    "Contacts you just created now appear in the global search": "Juuri luomasi yhteystiedot näkyvät nyt yleishaussa",
+     "Contacts, their relationships and everything written about them.": "Yhteystiedot, niiden suhteet ja kaikki, mitä niistä on kirjoitettu.",
+     "Content": "Sisältö",
+     "Contents": "Sisällys",
+diff --git a/lang/fil_PH.json b/lang/fil_PH.json
+index 6936065..a31bf2e 100644
+--- a/lang/fil_PH.json
++++ b/lang/fil_PH.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "May code na paparating. I-type ito pabalik dito.",
+     "A colour value, picked rather than typed.": "Isang halaga ng kulay, pinipili at hindi tinitipa.",
+     "A contact": "Isang contact",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Maaaring wala sa global search ang isang contact na ginawa sa pamamagitan ng API o ng form hanggang sa magbago itong muli. Ina-update na ngayon ang paghahanap pagkatapos lamang ma-save ang contact, kaya agad na lumalabas ang bagong contact. Idinaragdag muli ang mga contact na nawawala na kapag pinatakbo ng isang administrador ang pagbuo muli ng search index.",
+     "A contact holds at most twenty ways of writing its name.": "Ang isang contact ay may hanggang dalawampung paraan ng pagsulat ng pangalan nito.",
+     "A contact page shows age and the coming birthday": "Ipinapakita ng pahina ng contact ang edad at ang paparating na kaarawan",
+     "A copy of the page as it is now is kept in its version history.": "Itinatabi sa kasaysayan ng bersyon ang kopya ng pahina sa kasalukuyang anyo nito.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Hindi maaaring pagsamahin ang mga contact habang may import na sumusulat sa kanilang kaban",
+     "Contacts here start from :name.": "Ang mga contact dito ay nagsisimula sa :name.",
+     "Contacts using other templates show a dash.": "Gitling ang ipinapakita ng mga contact na gumagamit ng ibang template.",
++    "Contacts you just created now appear in the global search": "Lumalabas na ngayon sa global search ang mga contact na kagagawa mo lang",
+     "Contacts, their relationships and everything written about them.": "Mga contact, ang kanilang mga relasyon, at lahat ng isinulat tungkol sa kanila.",
+     "Content": "Nilalaman",
+     "Contents": "Nilalaman",
+diff --git a/lang/fr_FR.json b/lang/fr_FR.json
+index 4f46e09..040b809 100644
+--- a/lang/fr_FR.json
++++ b/lang/fr_FR.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Un code est en route. Saisissez-le ici.",
+     "A colour value, picked rather than typed.": "Une couleur, choisie plutôt que saisie.",
+     "A contact": "Un contact",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Un contact créé via l’API ou le formulaire pouvait être absent de la recherche globale jusqu’à sa prochaine modification. La recherche n’est désormais mise à jour qu’une fois le contact enregistré, si bien qu’un nouveau contact apparaît aussitôt. Les contacts déjà absents sont rajoutés lorsqu’un administrateur lance la reconstruction de l’index de recherche.",
+     "A contact holds at most twenty ways of writing its name.": "Un contact compte au plus vingt façons d’écrire son nom.",
+     "A contact page shows age and the coming birthday": "La page d’un contact affiche l’âge et le prochain anniversaire",
+     "A copy of the page as it is now is kept in its version history.": "Une copie de la page telle qu’elle est maintenant est conservée dans son historique des versions.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Les contacts ne peuvent pas être fusionnés tant qu’un import écrit dans leur coffre",
+     "Contacts here start from :name.": "Les contacts écrits ici démarrent sur :name.",
+     "Contacts using other templates show a dash.": "Les contacts qui utilisent d’autres modèles affichent un tiret.",
++    "Contacts you just created now appear in the global search": "Les contacts que vous venez de créer apparaissent désormais dans la recherche globale",
+     "Contacts, their relationships and everything written about them.": "Les contacts, leurs relations et tout ce qui est écrit à leur sujet.",
+     "Content": "Contenu",
+     "Contents": "Sommaire",
+diff --git a/lang/ga_IE.json b/lang/ga_IE.json
+index 37a7299..0255f5d 100644
+--- a/lang/ga_IE.json
++++ b/lang/ga_IE.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Tá cód ar an mbealach. Clóscríobh ar ais anseo é.",
+     "A colour value, picked rather than typed.": "Luach datha, a roghnaítear in ionad é a chlóscríobh.",
+     "A contact": "Teagmhálaí",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "D’fhéadfadh teagmhálaí a cruthaíodh tríd an API nó tríd an bhfoirm a bheith in easnamh ón gcuardach domhanda go dtí gur athraíodh arís é. Nuashonraítear an cuardach anois tar éis don teagmhálaí a bheith sábháilte amháin, agus mar sin taispeánann teagmhálaí nua láithreach. Cuirtear teagmhálaithe atá ar iarraidh cheana ar ais nuair a rith riarthóir atógáil an innéacs cuardaigh.",
+     "A contact holds at most twenty ways of writing its name.": "Tá fiche slí ar a mhéad ag teagmhálaí chun a ainm a scríobh.",
+     "A contact page shows age and the coming birthday": "Taispeánann leathanach teagmhálaí an aois agus an lá breithe atá le teacht",
+     "A copy of the page as it is now is kept in its version history.": "Coinnítear cóip den leathanach mar atá sé anois i stair na leaganacha.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Ní féidir teagmhálaithe a chumasc agus iompórtáil ag scríobh isteach sa taisceadán acu",
+     "Contacts here start from :name.": "Tosaíonn teagmhálaithe anseo ó :name.",
+     "Contacts using other templates show a dash.": "Taispeánann teagmhálaithe a úsáideann teimpléid eile daise.",
++    "Contacts you just created now appear in the global search": "Bíonn teagmhálaithe a chruthaigh tú díreach anois le feiceáil sa chuardach domhanda anois",
+     "Contacts, their relationships and everything written about them.": "Teagmhálaithe, a ngaolta agus gach rud a scríobhadh fúthu.",
+     "Content": "Ábhar",
+     "Contents": "Clár ábhair",
+diff --git a/lang/hi_IN.json b/lang/hi_IN.json
+index 21a58d3..3dd662f 100644
+--- a/lang/hi_IN.json
++++ b/lang/hi_IN.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "एक कोड रास्ते में है। उसे यहाँ वापस लिखें।",
+     "A colour value, picked rather than typed.": "एक रंग का मान, टाइप करने के बजाय चुना गया।",
+     "A contact": "एक संपर्क",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "API या फ़ॉर्म से बनाया गया संपर्क दोबारा बदले जाने तक ग्लोबल खोज में गायब रह सकता था। अब खोज संपर्क सहेजे जाने के बाद ही अपडेट होती है, इसलिए नया संपर्क तुरंत दिखाई देता है। जो संपर्क पहले से गायब हैं, वे तब वापस जुड़ जाते हैं जब कोई प्रशासक खोज इंडेक्स फिर से बनाता है।",
+     "A contact holds at most twenty ways of writing its name.": "एक संपर्क के नाम को लिखने के अधिकतम बीस तरीके हो सकते हैं।",
+     "A contact page shows age and the coming birthday": "संपर्क के पेज पर उम्र और आने वाला जन्मदिन दिखता है",
+     "A copy of the page as it is now is kept in its version history.": "पेज की मौजूदा स्थिति की एक प्रति उसके संस्करण के इतिहास में रखी जाती है।",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "जब तक किसी तिजोरी में आयात लिखा जा रहा है, उसके संपर्कों का विलय नहीं किया जा सकता",
+     "Contacts here start from :name.": "यहाँ के संपर्क :name से शुरू होते हैं।",
+     "Contacts using other templates show a dash.": "दूसरे टेम्पलेट उपयोग करने वाले संपर्कों में डैश दिखता है।",
++    "Contacts you just created now appear in the global search": "आपके अभी बनाए गए संपर्क अब ग्लोबल खोज में दिखाई देते हैं",
+     "Contacts, their relationships and everything written about them.": "संपर्क, उनके संबंध और उनके बारे में लिखा गया सब कुछ।",
+     "Content": "सामग्री",
+     "Contents": "विषय-सूची",
+diff --git a/lang/hu_HU.json b/lang/hu_HU.json
+index 17034d8..664ee79 100644
+--- a/lang/hu_HU.json
++++ b/lang/hu_HU.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Egy kód úton van. Írja be ide.",
+     "A colour value, picked rather than typed.": "Színérték, amelyet kiválasztasz, nem beírsz.",
+     "A contact": "Egy névjegy",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Az API-n vagy az űrlapon keresztül létrehozott névjegy hiányozhatott a globális keresésből, amíg újra nem módosult. A keresés mostantól csak a névjegy mentése után frissül, így az új névjegy azonnal megjelenik. A már hiányzó névjegyek visszakerülnek, amikor egy rendszergazda elindítja a keresőindex újraépítését.",
+     "A contact holds at most twenty ways of writing its name.": "Egy névjegy nevének legfeljebb húsz írásmódja lehet.",
+     "A contact page shows age and the coming birthday": "A névjegy oldala mutatja a kort és a közelgő születésnapot",
+     "A copy of the page as it is now is kept in its version history.": "Az oldal jelenlegi állapotáról másolat készül a verzióelőzményekben.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "A névjegyek nem vonhatók össze, amíg egy importálás a széfjükbe ír",
+     "Contacts here start from :name.": "Itt a névjegyek ebből indulnak: :name.",
+     "Contacts using other templates show a dash.": "A más sablont használó névjegyeknél vonal látható.",
++    "Contacts you just created now appear in the global search": "Az imént létrehozott névjegyek mostantól megjelennek a globális keresésben",
+     "Contacts, their relationships and everything written about them.": "Névjegyek, kapcsolataik és minden, ami róluk le van írva.",
+     "Content": "Tartalom",
+     "Contents": "Tartalom",
+diff --git a/lang/is_IS.json b/lang/is_IS.json
+index d9e2894..1729313 100644
+--- a/lang/is_IS.json
++++ b/lang/is_IS.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Kóði er á leiðinni. Sláðu hann inn hér.",
+     "A colour value, picked rather than typed.": "Litagildi sem er valið frekar en slegið inn.",
+     "A contact": "Tengiliður",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Tengiliður sem var búinn til í gegnum API eða eyðublaðið gat vantað í altæku leitina þar til honum var breytt aftur. Leitin er nú aðeins uppfærð eftir að tengiliðurinn hefur verið vistaður, svo nýr tengiliður birtist strax. Tengiliðir sem vantar nú þegar eru settir aftur inn þegar stjórnandi endurbyggir leitaratriðaskrána.",
+     "A contact holds at most twenty ways of writing its name.": "Tengiliður hefur í mesta lagi tuttugu leiðir til að skrifa nafnið sitt.",
+     "A contact page shows age and the coming birthday": "Tengiliðasíða sýnir aldur og næsta afmæli",
+     "A copy of the page as it is now is kept in its version history.": "Afrit af síðunni eins og hún er núna er vistað í útgáfusögu hennar.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Ekki er hægt að sameina tengiliði á meðan innflutningur skrifar í hvelfingu þeirra",
+     "Contacts here start from :name.": "Tengiliðir hér byggja á :name.",
+     "Contacts using other templates show a dash.": "Tengiliðir sem nota önnur sniðmát sýna strik.",
++    "Contacts you just created now appear in the global search": "Tengiliðir sem þú varst að búa til birtast nú í altæku leitinni",
+     "Contacts, their relationships and everything written about them.": "Tengiliðir, tengsl þeirra og allt sem er skrifað um þá.",
+     "Content": "Efni",
+     "Contents": "Efnisyfirlit",
+diff --git a/lang/it_IT.json b/lang/it_IT.json
+index d117768..cd862bf 100644
+--- a/lang/it_IT.json
++++ b/lang/it_IT.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Un codice è in arrivo. Digitalo di nuovo qui.",
+     "A colour value, picked rather than typed.": "Un colore, scelto anziché digitato.",
+     "A contact": "Un contatto",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Un contatto creato tramite l’API o il modulo poteva mancare dalla ricerca globale finché non veniva modificato di nuovo. Ora la ricerca viene aggiornata solo dopo il salvataggio del contatto, quindi un nuovo contatto compare subito. I contatti già mancanti vengono aggiunti di nuovo quando un amministratore avvia la ricostruzione dell’indice di ricerca.",
+     "A contact holds at most twenty ways of writing its name.": "Un contatto ha al massimo venti modi di scrivere il suo nome.",
+     "A contact page shows age and the coming birthday": "La pagina di un contatto mostra l’età e il prossimo compleanno",
+     "A copy of the page as it is now is kept in its version history.": "Una copia della pagina così com’è ora viene conservata nella sua storia delle versioni.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "I contatti non possono essere uniti mentre un’importazione scrive nella loro cassaforte",
+     "Contacts here start from :name.": "I contatti qui partono da :name.",
+     "Contacts using other templates show a dash.": "I contatti che usano altri modelli mostrano un trattino.",
++    "Contacts you just created now appear in the global search": "I contatti che hai appena creato ora compaiono nella ricerca globale",
+     "Contacts, their relationships and everything written about them.": "I contatti, le loro relazioni e tutto ciò che è stato scritto su di loro.",
+     "Content": "Contenuto",
+     "Contents": "Indice",
+diff --git a/lang/ja_JP.json b/lang/ja_JP.json
+index 3d76105..79a42cc 100644
+--- a/lang/ja_JP.json
++++ b/lang/ja_JP.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "コードを送りました。ここに入力してください。",
+     "A colour value, picked rather than typed.": "入力ではなく選択して指定する色の値。",
+     "A contact": "連絡先",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "APIまたはフォームで作成した連絡先が、再度変更されるまでグローバル検索に表示されないことがありました。検索は連絡先が保存された後にのみ更新されるようになったため、新しい連絡先がすぐに表示されます。すでに表示されていない連絡先は、管理者が検索インデックスの再構築を実行すると再び追加されます。",
+     "A contact holds at most twenty ways of writing its name.": "連絡先の名前の表記は最大20件までです。",
+     "A contact page shows age and the coming birthday": "連絡先のページに年齢と近づく誕生日が表示されます",
+     "A copy of the page as it is now is kept in its version history.": "現在のページのコピーはバージョン履歴に保存されます。",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "インポートが保管庫に書き込んでいる間は、その連絡先を統合できません",
+     "Contacts here start from :name.": "ここの連絡先は:nameから始まります。",
+     "Contacts using other templates show a dash.": "他のテンプレートを使う連絡先にはダッシュが表示されます。",
++    "Contacts you just created now appear in the global search": "作成したばかりの連絡先がグローバル検索に表示されるようになりました",
+     "Contacts, their relationships and everything written about them.": "連絡先、その関係、そして連絡先について書かれたすべて。",
+     "Content": "内容",
+     "Contents": "目次",
+diff --git a/lang/ko_KR.json b/lang/ko_KR.json
+index a084c4a..cc284c3 100644
+--- a/lang/ko_KR.json
++++ b/lang/ko_KR.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "코드를 보냈습니다. 여기에 입력하세요.",
+     "A colour value, picked rather than typed.": "직접 입력하지 않고 골라서 정하는 색상 값.",
+     "A contact": "연락처",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "API나 양식으로 만든 연락처가 다시 변경되기 전까지 전체 검색에서 빠질 수 있었습니다. 이제 검색은 연락처가 저장된 후에만 업데이트되므로 새 연락처가 바로 표시됩니다. 이미 빠져 있는 연락처는 관리자가 검색 인덱스 다시 구축을 실행하면 다시 추가됩니다.",
+     "A contact holds at most twenty ways of writing its name.": "연락처의 이름 표기는 최대 20개까지입니다.",
+     "A contact page shows age and the coming birthday": "연락처 페이지에 나이와 다가오는 생일이 표시됩니다",
+     "A copy of the page as it is now is kept in its version history.": "지금 페이지의 사본이 버전 이력에 보관됩니다.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "가져오기가 보관함에 기록하는 동안에는 그 보관함의 연락처를 병합할 수 없습니다",
+     "Contacts here start from :name.": "여기의 연락처는 :name에서 시작합니다.",
+     "Contacts using other templates show a dash.": "다른 템플릿을 쓰는 연락처에는 대시가 표시됩니다.",
++    "Contacts you just created now appear in the global search": "방금 만든 연락처가 이제 전체 검색에 나타납니다",
+     "Contacts, their relationships and everything written about them.": "연락처, 그들 사이의 관계, 그리고 그들에 대해 적은 모든 것.",
+     "Content": "내용",
+     "Contents": "목차",
+diff --git a/lang/lt_LT.json b/lang/lt_LT.json
+index 8d234c6..c7edd5d 100644
+--- a/lang/lt_LT.json
++++ b/lang/lt_LT.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Kodas jau pakeliui. Įveskite jį čia.",
+     "A colour value, picked rather than typed.": "Spalvos vertė, kuri pasirenkama, o ne įrašoma.",
+     "A contact": "Kontaktas",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Kontaktas, sukurtas per API arba formą, galėjo nebūti rodomas visuotinėje paieškoje, kol jis vėl nebūdavo pakeistas. Dabar paieška atnaujinama tik po to, kai kontaktas išsaugomas, todėl naujas kontaktas atsiranda iš karto. Trūkstami kontaktai bus įtraukti iš naujo, kai administratorius paleis paieškos indekso perkūrimą.",
+     "A contact holds at most twenty ways of writing its name.": "Kontaktas gali turėti ne daugiau kaip dvidešimt vardo užrašymo būdų.",
+     "A contact page shows age and the coming birthday": "Kontakto puslapyje rodomas amžius ir artėjanti gimimo diena",
+     "A copy of the page as it is now is kept in its version history.": "Dabartinio puslapio kopija išsaugoma jo versijų istorijoje.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Kontaktų negalima sujungti, kol į jų seifą importuojama",
+     "Contacts here start from :name.": "Kontaktai čia pradedami nuo :name.",
+     "Contacts using other templates show a dash.": "Kontaktams, naudojantiems kitus šablonus, rodomas brūkšnys.",
++    "Contacts you just created now appear in the global search": "Ką tik sukurti kontaktai dabar rodomi visuotinėje paieškoje",
+     "Contacts, their relationships and everything written about them.": "Kontaktai, jų ryšiai ir viskas, kas apie juos užrašyta.",
+     "Content": "Turinys",
+     "Contents": "Turinys",
+diff --git a/lang/nb_NO.json b/lang/nb_NO.json
+index be7d2a2..3df828c 100644
+--- a/lang/nb_NO.json
++++ b/lang/nb_NO.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "En kode er på vei. Skriv den inn her.",
+     "A colour value, picked rather than typed.": "En fargeverdi som velges i stedet for å skrives.",
+     "A contact": "En kontakt",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "En kontakt som ble opprettet via API-et eller skjemaet, kunne mangle i det globale søket helt til den ble endret på nytt. Søket oppdateres nå først etter at kontakten er lagret, så en ny kontakt vises med en gang. Kontakter som allerede mangler, legges til igjen når en administrator kjører gjenoppbyggingen av søkeindeksen.",
+     "A contact holds at most twenty ways of writing its name.": "En kontakt har høyst tjue måter å skrive navnet sitt på.",
+     "A contact page shows age and the coming birthday": "Kontaktsiden viser alder og kommende bursdag",
+     "A copy of the page as it is now is kept in its version history.": "En kopi av siden slik den er nå, lagres i versjonshistorikken.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Kontakter kan ikke slås sammen mens en import skriver til hvelvet deres",
+     "Contacts here start from :name.": "Kontakter her tar utgangspunkt i :name.",
+     "Contacts using other templates show a dash.": "Kontakter som bruker andre maler, viser en tankestrek.",
++    "Contacts you just created now appear in the global search": "Kontakter du nettopp har opprettet vises nå i det globale søket",
+     "Contacts, their relationships and everything written about them.": "Kontakter, relasjonene deres og alt som er skrevet om dem.",
+     "Content": "Innhold",
+     "Contents": "Innhold",
+diff --git a/lang/nl_NL.json b/lang/nl_NL.json
+index c6fb752..2dcf42e 100644
+--- a/lang/nl_NL.json
++++ b/lang/nl_NL.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Er is een code onderweg. Typ die hier terug.",
+     "A colour value, picked rather than typed.": "Een kleurwaarde, gekozen in plaats van getypt.",
+     "A contact": "Een contact",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Een contact dat via de API of het formulier was aangemaakt, kon in de globale zoekfunctie ontbreken totdat het opnieuw werd gewijzigd. De zoekfunctie wordt nu pas bijgewerkt nadat het contact is opgeslagen, dus een nieuw contact verschijnt meteen. Contacten die al ontbreken, worden weer toegevoegd wanneer een beheerder het opnieuw opbouwen van de zoekindex uitvoert.",
+     "A contact holds at most twenty ways of writing its name.": "Een contact heeft hoogstens twintig schrijfwijzen van zijn naam.",
+     "A contact page shows age and the coming birthday": "De contactpagina toont de leeftijd en de komende verjaardag",
+     "A copy of the page as it is now is kept in its version history.": "Een kopie van de pagina zoals die nu is, blijft bewaard in de versiegeschiedenis.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Contacten kunnen niet worden samengevoegd zolang een import in hun kluis schrijft",
+     "Contacts here start from :name.": "Contacten die hier worden opgeschreven beginnen met :name.",
+     "Contacts using other templates show a dash.": "Contacten met andere sjablonen tonen een streepje.",
++    "Contacts you just created now appear in the global search": "Contacten die je zojuist hebt aangemaakt verschijnen nu in de globale zoekfunctie",
+     "Contacts, their relationships and everything written about them.": "Contacten, hun relaties en alles wat over hen is opgeschreven.",
+     "Content": "Inhoud",
+     "Contents": "Inhoud",
+diff --git a/lang/pl_PL.json b/lang/pl_PL.json
+index 062caa6..67afeae 100644
+--- a/lang/pl_PL.json
++++ b/lang/pl_PL.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Kod jest już w drodze. Wpisz go tutaj.",
+     "A colour value, picked rather than typed.": "Wartość koloru, wybierana zamiast wpisywania.",
+     "A contact": "Kontakt",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Kontakt utworzony przez API lub formularz mógł nie być widoczny w wyszukiwaniu globalnym, dopóki nie został ponownie zmieniony. Wyszukiwanie jest teraz aktualizowane dopiero po zapisaniu kontaktu, więc nowy kontakt pojawia się od razu. Kontakty, których już brakuje, zostaną dodane z powrotem, gdy administrator uruchomi przebudowę indeksu wyszukiwania.",
+     "A contact holds at most twenty ways of writing its name.": "Kontakt może mieć najwyżej dwadzieścia sposobów zapisu imienia.",
+     "A contact page shows age and the coming birthday": "Strona kontaktu pokazuje wiek i zbliżające się urodziny",
+     "A copy of the page as it is now is kept in its version history.": "Kopia strony w jej obecnym stanie jest zachowana w historii wersji.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Kontaktów nie można scalać, dopóki do ich sejfu trwa import",
+     "Contacts here start from :name.": "Kontakty tutaj zaczynają się od :name.",
+     "Contacts using other templates show a dash.": "Kontakty korzystające z innych szablonów pokazują myślnik.",
++    "Contacts you just created now appear in the global search": "Świeżo utworzone kontakty pojawiają się teraz w wyszukiwaniu globalnym",
+     "Contacts, their relationships and everything written about them.": "Kontakty, ich relacje i wszystko, co o nich zapisano.",
+     "Content": "Treść",
+     "Contents": "Spis treści",
+diff --git a/lang/pt_BR.json b/lang/pt_BR.json
+index ef5e10c..6a377ac 100644
+--- a/lang/pt_BR.json
++++ b/lang/pt_BR.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Um código está a caminho. Digite ele aqui.",
+     "A colour value, picked rather than typed.": "Uma cor, escolhida em vez de escrita.",
+     "A contact": "Um contato",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Um contato criado pela API ou pelo formulário podia não aparecer na busca global até ser alterado novamente. Agora a busca só é atualizada depois que o contato é salvo, então um novo contato aparece na hora. Os contatos que já estão faltando serão adicionados de volta quando um administrador executar a reconstrução do índice de busca.",
+     "A contact holds at most twenty ways of writing its name.": "Um contato tem no máximo vinte formas de escrever o nome.",
+     "A contact page shows age and the coming birthday": "A página de um contato mostra a idade e o próximo aniversário",
+     "A copy of the page as it is now is kept in its version history.": "Uma cópia da página como ela está agora fica guardada no histórico de versões.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Contatos não podem ser mesclados enquanto uma importação grava no cofre deles",
+     "Contacts here start from :name.": "Os contatos escritos aqui começam com :name.",
+     "Contacts using other templates show a dash.": "Contatos que usam outros modelos mostram um traço.",
++    "Contacts you just created now appear in the global search": "Contatos que você acabou de criar agora aparecem na busca global",
+     "Contacts, their relationships and everything written about them.": "Os contatos, suas relações e tudo o que foi escrito sobre eles.",
+     "Content": "Conteúdo",
+     "Contents": "Sumário",
+diff --git a/lang/pt_PT.json b/lang/pt_PT.json
+index c855b14..f2ae103 100644
+--- a/lang/pt_PT.json
++++ b/lang/pt_PT.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Vai um código a caminho. Escreva-o aqui.",
+     "A colour value, picked rather than typed.": "Uma cor, escolhida em vez de escrita.",
+     "A contact": "Um contacto",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Um contacto criado através da API ou do formulário podia não aparecer na pesquisa global até ser alterado novamente. A pesquisa passa agora a ser atualizada apenas depois de o contacto ser guardado, pelo que um novo contacto aparece de imediato. Os contactos que já estão em falta são adicionados de novo quando um administrador executar a reconstrução do índice de pesquisa.",
+     "A contact holds at most twenty ways of writing its name.": "Um contacto tem no máximo vinte formas de escrever o seu nome.",
+     "A contact page shows age and the coming birthday": "A página de um contacto mostra a idade e o próximo aniversário",
+     "A copy of the page as it is now is kept in its version history.": "Uma cópia da página tal como está agora fica guardada no seu histórico de versões.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Os contactos não podem ser fundidos enquanto uma importação escreve no cofre deles",
+     "Contacts here start from :name.": "Os contactos escritos aqui começam com :name.",
+     "Contacts using other templates show a dash.": "Os contactos que usam outros modelos mostram um traço.",
++    "Contacts you just created now appear in the global search": "Os contactos que acabou de criar passam a aparecer na pesquisa global",
+     "Contacts, their relationships and everything written about them.": "Os contactos, as suas relações e tudo o que foi escrito sobre eles.",
+     "Content": "Conteúdo",
+     "Contents": "Índice",
+diff --git a/lang/ru_RU.json b/lang/ru_RU.json
+index 7ee55a9..17b8c06 100644
+--- a/lang/ru_RU.json
++++ b/lang/ru_RU.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Код уже в пути. Введите его здесь.",
+     "A colour value, picked rather than typed.": "Цвет, который выбирают, а не вводят.",
+     "A contact": "Контакт",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Контакт, созданный через API или форму, мог отсутствовать в глобальном поиске, пока его не изменяли снова. Теперь поиск обновляется только после сохранения контакта, поэтому новый контакт появляется сразу. Контакты, которых уже нет в поиске, будут добавлены обратно, когда администратор запустит перестроение поискового индекса.",
+     "A contact holds at most twenty ways of writing its name.": "У контакта может быть не больше двадцати вариантов написания имени.",
+     "A contact page shows age and the coming birthday": "Страница контакта показывает возраст и ближайший день рождения",
+     "A copy of the page as it is now is kept in its version history.": "Копия страницы в её нынешнем виде сохранится в истории версий.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Контакты нельзя объединять, пока в их хранилище выполняется импорт",
+     "Contacts here start from :name.": "Контакты здесь создаются по шаблону :name.",
+     "Contacts using other templates show a dash.": "У контактов с другими шаблонами стоит прочерк.",
++    "Contacts you just created now appear in the global search": "Только что созданные контакты теперь появляются в глобальном поиске",
+     "Contacts, their relationships and everything written about them.": "Контакты, их связи и всё, что о них записано.",
+     "Content": "Содержимое",
+     "Contents": "Содержимое",
+diff --git a/lang/si_LK.json b/lang/si_LK.json
+index ef480c8..a76e250 100644
+--- a/lang/si_LK.json
++++ b/lang/si_LK.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "කේතයක් එවමින් පවතී. එය මෙහි නැවත ඇතුළු කරන්න.",
+     "A colour value, picked rather than typed.": "යතුරු ලියනය නොකර තෝරාගන්නා වර්ණ අගයක්.",
+     "A contact": "සම්බන්ධතාවක්",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "API හෝ පෝරමය හරහා සාදන ලද සම්බන්ධතාවක් නැවත වෙනස් වන තෙක් ගෝලීය සෙවුමෙන් අස්ව තිබිය හැකි විය. සෙවුම දැන් යාවත්කාලීන වන්නේ සම්බන්ධතාව සුරකින ලද පසුව පමණි, එබැවින් නව සම්බන්ධතාවක් වහාම දිස්වේ. දැනටමත් අස්ව ඇති සම්බන්ධතා, පරිපාලකයෙක් සෙවුම් සුචිය නැවත ගොඩනැඟීම ක්‍රියාත්මක කළ විට නැවත එක් කෙරේ.",
+     "A contact holds at most twenty ways of writing its name.": "සම්බන්ධතාවකට එහි නම ලියන ආකාර උපරිම විස්සක් තිබිය හැක.",
+     "A contact page shows age and the coming birthday": "සම්බන්ධතා පිටුව වයස සහ ළඟා වන උපන්දිනය පෙන්වයි",
+     "A copy of the page as it is now is kept in its version history.": "පිටුවේ දැන් ඇති පිටපතක් අනුවාද ඉතිහාසයේ තබා ගනී.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "ආයාතයක් සුරක්ෂිතාගාරයට ලියමින් පවතින විට එහි සම්බන්ධතා ඒකාබද්ධ කළ නොහැක",
+     "Contacts here start from :name.": "මෙහි සම්බන්ධතා :name වෙතින් ආරම්භ වේ.",
+     "Contacts using other templates show a dash.": "වෙනත් අච්චු භාවිත කරන සම්බන්ධතා ඉරක් පෙන්වයි.",
++    "Contacts you just created now appear in the global search": "ඔබ දැන් සාදන සම්බන්ධතා දැන් ගෝලීය සෙවුමේ දිස්වේ",
+     "Contacts, their relationships and everything written about them.": "සම්බන්ධතා, ඔවුන්ගේ බැඳීම් සහ ඔවුන් ගැන ලියා ඇති සියල්ල.",
+     "Content": "අන්තර්ගතය",
+     "Contents": "පටුන",
+diff --git a/lang/sv_SE.json b/lang/sv_SE.json
+index a2c76f7..428a41d 100644
+--- a/lang/sv_SE.json
++++ b/lang/sv_SE.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "En kod är på väg. Skriv in den här.",
+     "A colour value, picked rather than typed.": "Ett färgvärde som väljs i stället för att skrivas.",
+     "A contact": "En kontakt",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "En kontakt som skapades via API:et eller formuläret kunde saknas i den globala sökningen tills den ändrades igen. Sökningen uppdateras nu först när kontakten har sparats, så en ny kontakt syns direkt. Kontakter som redan saknas läggs till igen när en administratör kör ombyggnaden av sökindexet.",
+     "A contact holds at most twenty ways of writing its name.": "En kontakt har högst tjugo sätt att skriva sitt namn.",
+     "A contact page shows age and the coming birthday": "Kontaktsidan visar ålder och kommande födelsedag",
+     "A copy of the page as it is now is kept in its version history.": "En kopia av sidan som den ser ut nu sparas i dess versionshistorik.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Kontakter kan inte slås ihop medan en import skriver till deras valv",
+     "Contacts here start from :name.": "Kontakter här utgår från :name.",
+     "Contacts using other templates show a dash.": "Kontakter som använder andra mallar visar ett streck.",
++    "Contacts you just created now appear in the global search": "Kontakter du precis har skapat visas nu i den globala sökningen",
+     "Contacts, their relationships and everything written about them.": "Kontakter, deras relationer och allt som skrivits om dem.",
+     "Content": "Innehåll",
+     "Contents": "Innehåll",
+diff --git a/lang/ta_IN.json b/lang/ta_IN.json
+index 56ae578..e75fc1e 100644
+--- a/lang/ta_IN.json
++++ b/lang/ta_IN.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "ஒரு குறியீடு வழியில் உள்ளது. அதை இங்கே மீண்டும் உள்ளிடவும்.",
+     "A colour value, picked rather than typed.": "தட்டச்சு செய்யாமல் தேர்ந்தெடுக்கப்படும் ஒரு நிற மதிப்பு.",
+     "A contact": "ஒரு தொடர்பு",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "API அல்லது படிவம் வழியாக உருவாக்கிய தொடர்பு, மீண்டும் மாற்றப்படும் வரை பொதுத் தேடலில் இல்லாமல் போகக்கூடும். தொடர்பு சேமிக்கப்பட்ட பிறகு மட்டுமே தேடல் இப்போது புதுப்பிக்கப்படுகிறது, எனவே புதிய தொடர்பு உடனே தோன்றும். ஏற்கெனவே காணாமல் போன தொடர்புகள், நிர்வாகி தேடல் அட்டவணையை மீண்டும் உருவாக்கும்போது மீண்டும் சேர்க்கப்படும்.",
+     "A contact holds at most twenty ways of writing its name.": "ஒரு தொடர்பின் பெயரை எழுத அதிகபட்சம் இருபது விதங்கள் இருக்கலாம்.",
+     "A contact page shows age and the coming birthday": "தொடர்புப் பக்கம் வயதையும் வரவிருக்கும் பிறந்தநாளையும் காட்டுகிறது",
+     "A copy of the page as it is now is kept in its version history.": "பக்கத்தின் தற்போதைய நகல் பதிப்பு வரலாற்றில் வைக்கப்படும்.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "ஒரு இறக்குமதி பெட்டகத்தில் எழுதிக்கொண்டிருக்கும் போது அதன் தொடர்புகளை இணைக்க முடியாது",
+     "Contacts here start from :name.": "இங்குள்ள தொடர்புகள் :name இலிருந்து தொடங்குகின்றன.",
+     "Contacts using other templates show a dash.": "பிற வார்ப்புருக்களைப் பயன்படுத்தும் தொடர்புகள் ஒரு கோட்டைக் காட்டும்.",
++    "Contacts you just created now appear in the global search": "நீங்கள் இப்போது உருவாக்கிய தொடர்புகள் இனி பொதுத் தேடலில் தோன்றும்",
+     "Contacts, their relationships and everything written about them.": "தொடர்புகள், அவர்களுக்கிடையிலான உறவுகள், அவர்களைப் பற்றி எழுதப்பட்ட அனைத்தும்.",
+     "Content": "உள்ளடக்கம்",
+     "Contents": "உள்ளடக்கம்",
+diff --git a/lang/th_TH.json b/lang/th_TH.json
+index db9efd3..0305d1f 100644
+--- a/lang/th_TH.json
++++ b/lang/th_TH.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "รหัสกำลังส่งไป พิมพ์รหัสกลับมาที่นี่",
+     "A colour value, picked rather than typed.": "ค่าสีที่เลือกจากตัวเลือก ไม่ใช่พิมพ์เอง",
+     "A contact": "ผู้ติดต่อหนึ่งราย",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "ผู้ติดต่อที่สร้างผ่าน API หรือแบบฟอร์มอาจไม่ปรากฏในการค้นหาทั่วไปจนกว่าจะมีการแก้ไขอีกครั้ง ตอนนี้การค้นหาจะอัปเดตหลังจากบันทึกผู้ติดต่อแล้วเท่านั้น ผู้ติดต่อใหม่จึงปรากฏทันที ผู้ติดต่อที่ขาดหายไปอยู่แล้วจะถูกเพิ่มกลับเมื่อผู้ดูแลระบบสร้างดัชนีการค้นหาใหม่",
+     "A contact holds at most twenty ways of writing its name.": "ผู้ติดต่อหนึ่งคนมีวิธีเขียนชื่อได้ไม่เกินยี่สิบแบบ",
+     "A contact page shows age and the coming birthday": "หน้าผู้ติดต่อแสดงอายุและวันเกิดที่ใกล้มาถึง",
+     "A copy of the page as it is now is kept in its version history.": "สำเนาของหน้าตามที่เป็นอยู่ตอนนี้จะถูกเก็บไว้ในประวัติรุ่น",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "ไม่สามารถรวมผู้ติดต่อได้ขณะที่การนำเข้ากำลังเขียนลงในห้องนิรภัยของผู้ติดต่อเหล่านั้น",
+     "Contacts here start from :name.": "ผู้ติดต่อที่นี่เริ่มจาก :name",
+     "Contacts using other templates show a dash.": "ผู้ติดต่อที่ใช้เทมเพลตอื่นจะแสดงขีด",
++    "Contacts you just created now appear in the global search": "ผู้ติดต่อที่เพิ่งสร้างจะแสดงในการค้นหาทั่วไปแล้ว",
+     "Contacts, their relationships and everything written about them.": "ผู้ติดต่อ ความสัมพันธ์ของพวกเขา และทุกสิ่งที่เขียนเกี่ยวกับพวกเขา",
+     "Content": "เนื้อหา",
+     "Contents": "สารบัญ",
+diff --git a/lang/tr_TR.json b/lang/tr_TR.json
+index 59e3add..123f595 100644
+--- a/lang/tr_TR.json
++++ b/lang/tr_TR.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Bir kod yolda. Kodu buraya geri yazın.",
+     "A colour value, picked rather than typed.": "Yazılan değil, seçilen bir renk.",
+     "A contact": "Bir kişi",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "API veya form üzerinden oluşturulan bir kişi, yeniden değiştirilene kadar genel aramada eksik kalabiliyordu. Arama artık yalnızca kişi kaydedildikten sonra güncelleniyor, bu yüzden yeni bir kişi hemen görünüyor. Zaten eksik olan kişiler, bir yönetici arama dizinini yeniden oluşturduğunda geri eklenir.",
+     "A contact holds at most twenty ways of writing its name.": "Bir kişinin adını yazmanın en fazla yirmi yolu olabilir.",
+     "A contact page shows age and the coming birthday": "Kişi sayfası yaşı ve yaklaşan doğum gününü gösteriyor",
+     "A copy of the page as it is now is kept in its version history.": "Sayfanın şu andaki bir kopyası sürüm geçmişinde saklanır.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Bir içe aktarma kasalarına yazarken kişiler birleştirilemez",
+     "Contacts here start from :name.": "Buradaki kişiler :name ile başlar.",
+     "Contacts using other templates show a dash.": "Başka şablonlar kullanan kişilerde tire gösterilir.",
++    "Contacts you just created now appear in the global search": "Yeni oluşturduğunuz kişiler artık genel aramada görünüyor",
+     "Contacts, their relationships and everything written about them.": "Kişiler, ilişkileri ve onlar hakkında yazılan her şey.",
+     "Content": "İçerik",
+     "Contents": "İçindekiler",
+diff --git a/lang/uz_UZ.json b/lang/uz_UZ.json
+index baeec20..3504450 100644
+--- a/lang/uz_UZ.json
++++ b/lang/uz_UZ.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Kod yoʻlda. Uni shu yerga qaytadan kiriting.",
+     "A colour value, picked rather than typed.": "Yozilmasdan, tanlanadigan rang qiymati.",
+     "A contact": "Kontakt",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "API yoki forma orqali yaratilgan kontakt qayta oʻzgartirilmaguncha umumiy qidiruvda boʻlmasligi mumkin edi. Qidiruv endi faqat kontakt saqlangandan keyin yangilanadi, shuning uchun yangi kontakt darhol koʻrinadi. Allaqachon yetishmayotgan kontaktlar administrator qidiruv indeksini qayta qurganda qaytadan qoʻshiladi.",
+     "A contact holds at most twenty ways of writing its name.": "Kontaktning ismini yozishning koʻpi bilan yigirmata usuli boʻlishi mumkin.",
+     "A contact page shows age and the coming birthday": "Kontakt sahifasi yosh va yaqinlashayotgan tugʻilgan kunni koʻrsatadi",
+     "A copy of the page as it is now is kept in its version history.": "Sahifaning hozirgi nusxasi versiyalar tarixida saqlanadi.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Seyfga import yozilayotgan paytda uning kontaktlarini birlashtirib boʻlmaydi",
+     "Contacts here start from :name.": "Bu yerdagi kontaktlar :name dan boshlanadi.",
+     "Contacts using other templates show a dash.": "Boshqa shablonlardan foydalanadigan kontaktlarda chiziqcha koʻrinadi.",
++    "Contacts you just created now appear in the global search": "Siz hozirgina yaratgan kontaktlar endi umumiy qidiruvda koʻrinadi",
+     "Contacts, their relationships and everything written about them.": "Kontaktlar, ularning munosabatlari va ular haqida yozilgan hamma narsa.",
+     "Content": "Mazmun",
+     "Contents": "Mundarija",
+diff --git a/lang/vi_VN.json b/lang/vi_VN.json
+index 1035782..526889e 100644
+--- a/lang/vi_VN.json
++++ b/lang/vi_VN.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "Một mã đang trên đường tới. Hãy nhập lại mã đó ở đây.",
+     "A colour value, picked rather than typed.": "Một giá trị màu, được chọn thay vì gõ vào.",
+     "A contact": "Một liên hệ",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "Một liên hệ được tạo qua API hoặc biểu mẫu có thể bị thiếu trong tìm kiếm chung cho đến khi nó được thay đổi lần nữa. Giờ đây tìm kiếm chỉ được cập nhật sau khi liên hệ được lưu, nên liên hệ mới hiện ra ngay. Những liên hệ đang bị thiếu sẽ được thêm lại khi người quản trị dựng lại chỉ mục tìm kiếm.",
+     "A contact holds at most twenty ways of writing its name.": "Một liên hệ có tối đa hai mươi cách viết tên.",
+     "A contact page shows age and the coming birthday": "Trang liên hệ hiển thị tuổi và sinh nhật sắp tới",
+     "A copy of the page as it is now is kept in its version history.": "Một bản sao của trang hiện tại được giữ trong lịch sử các bản.",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "Không thể hợp nhất các liên hệ khi một quá trình nhập đang ghi vào kho của chúng",
+     "Contacts here start from :name.": "Liên hệ ở đây bắt đầu từ :name.",
+     "Contacts using other templates show a dash.": "Liên hệ dùng mẫu khác sẽ hiện một dấu gạch ngang.",
++    "Contacts you just created now appear in the global search": "Các liên hệ bạn vừa tạo giờ đã xuất hiện trong tìm kiếm chung",
+     "Contacts, their relationships and everything written about them.": "Các liên hệ, quan hệ của họ và mọi thứ được viết về họ.",
+     "Content": "Nội dung",
+     "Contents": "Mục lục",
+diff --git a/lang/zh_CN.json b/lang/zh_CN.json
+index 8220546..d108eb2 100644
+--- a/lang/zh_CN.json
++++ b/lang/zh_CN.json
+@@ -368,6 +368,7 @@
+     "A code is on its way. Type it back here.": "验证码已在发送途中。请在此处填回。",
+     "A colour value, picked rather than typed.": "通过选择而非输入指定的颜色值。",
+     "A contact": "联系人",
++    "A contact created through the API or the form could be missing from the global search until it changed again. The search is now updated only after the contact is saved, so a new contact shows up at once. Contacts already missing are added back when an administrator runs the search index rebuild.": "通过 API 或表单创建的联系人，在再次被修改之前，可能不会出现在全局搜索中。现在只有在联系人保存之后才会更新搜索，因此新联系人会立即显示。已经缺失的联系人会在管理员重建搜索索引时重新加入。",
+     "A contact holds at most twenty ways of writing its name.": "一个联系人最多有二十种姓名写法。",
+     "A contact page shows age and the coming birthday": "联系人页面显示年龄和即将到来的生日",
+     "A copy of the page as it is now is kept in its version history.": "此刻页面的副本会保存在版本历史中。",
+@@ -1420,6 +1421,7 @@
+     "Contacts cannot be merged while an import writes into their vault": "导入正在写入保险库时，无法合并其中的联系人",
+     "Contacts here start from :name.": "这里的联系人从 :name 开始。",
+     "Contacts using other templates show a dash.": "使用其他模板的联系人显示短横线。",
++    "Contacts you just created now appear in the global search": "你刚创建的联系人现在会出现在全局搜索中",
+     "Contacts, their relationships and everything written about them.": "联系人、他们之间的关系，以及所有关于他们的记录。",
+     "Content": "内容",
+     "Contents": "目录",
+diff --git a/tests/Unit/Actions/CreateContactTest.php b/tests/Unit/Actions/CreateContactTest.php
+index 2718380..b5ed128 100644
+--- a/tests/Unit/Actions/CreateContactTest.php
++++ b/tests/Unit/Actions/CreateContactTest.php
+@@ -18,6 +18,7 @@
+ use App\Exceptions\VaultHasNoContactDefault;
+ use App\Jobs\DetectDuplicateContacts;
+ use App\Jobs\LogUserAction;
++use App\Jobs\SendRecordsToSearch;
+ use App\Models\Account;
+ use App\Models\AccountImport;
+ use App\Models\Contact;
+@@ -30,9 +31,11 @@
+ use Illuminate\Auth\Access\AuthorizationException;
+ use Illuminate\Database\Eloquent\ModelNotFoundException;
+ use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Facades\DB;
+ use Illuminate\Support\Facades\Queue;
+ use InvalidArgumentException;
+ use PHPUnit\Framework\Attributes\Test;
++use RuntimeException;
+ use Tests\TestCase;
+ 
+ class CreateContactTest extends TestCase
+@@ -94,6 +97,66 @@ public function it_writes_a_contact_down(): void
+         );
+     }
+ 
++    #[Test]
++    public function it_queues_the_search_sync_only_after_the_transaction_commits(): void
++    {
++        config(['queue.default' => 'database', 'scout.queue' => ['connection' => null, 'queue' => 'default']]);
++
++        $user = User::factory()->create();
++        $vault = Vault::factory()->create(['account_id' => $user->account_id]);
++        $version = $this->publishedContactVersion($user->account);
++        DB::table('jobs')->delete();
++
++        DB::transaction(function () use ($user, $vault, $version): void {
++            new CreateContact(
++                user: $user,
++                vault: $vault,
++                structureVersion: $version,
++                firstName: 'Michael',
++                lastName: 'Scott',
++                nameOrder: NameOrderEnum::GivenFirst,
++            )->execute();
++
++            $this->assertSame(0, $this->queuedSearchSyncs());
++        });
++
++        $this->assertSame(1, $this->queuedSearchSyncs());
++    }
++
++    #[Test]
++    public function it_queues_no_search_sync_when_the_transaction_rolls_back(): void
++    {
++        config(['queue.default' => 'database', 'scout.queue' => ['connection' => null, 'queue' => 'default']]);
++
++        $user = User::factory()->create();
++        $vault = Vault::factory()->create(['account_id' => $user->account_id]);
++        $version = $this->publishedContactVersion($user->account);
++        DB::table('jobs')->delete();
++
++        try {
++            DB::transaction(function () use ($user, $vault, $version): void {
++                new CreateContact(
++                    user: $user,
++                    vault: $vault,
++                    structureVersion: $version,
++                    firstName: 'Michael',
++                    lastName: 'Scott',
++                    nameOrder: NameOrderEnum::GivenFirst,
++                )->execute();
++
++                throw new RuntimeException('Rolled back.');
++            });
++        } catch (RuntimeException) {
++        }
++
++        $this->assertSame(0, $this->queuedSearchSyncs());
++    }
++
++    private function queuedSearchSyncs(): int
++    {
++        return DB::table('jobs')->where('payload', 'like', '%'.class_basename(SendRecordsToSearch::class).'%')->count();
++    }
++
+     #[Test]
+     public function it_starts_the_contact_on_the_template_the_vault_defaults_to(): void
+     {
+diff --git a/tests/Unit/Jobs/SendRecordsToSearchTest.php b/tests/Unit/Jobs/SendRecordsToSearchTest.php
+new file mode 100644
+index 0000000..4b4060a
+--- /dev/null
++++ b/tests/Unit/Jobs/SendRecordsToSearchTest.php
+@@ -0,0 +1,95 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace Tests\Unit\Jobs;
++
++use App\Jobs\SendRecordsToSearch;
++use App\Jobs\WithdrawRecordsFromSearch;
++use App\Models\Contact;
++use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Facades\DB;
++use Laravel\Scout\Jobs\MakeSearchableUniquely;
++use Laravel\Scout\Jobs\RemoveFromSearchUniquely;
++use Laravel\Scout\Scout;
++use PHPUnit\Framework\Attributes\Test;
++use Tests\TestCase;
++
++class SendRecordsToSearchTest extends TestCase
++{
++    use RefreshDatabase;
++
++    #[Test]
++    public function it_is_the_job_scout_uses_and_stays_unique(): void
++    {
++        $this->assertSame(SendRecordsToSearch::class, Scout::$makeSearchableJob);
++        $this->assertSame(WithdrawRecordsFromSearch::class, Scout::$removeFromSearchJob);
++        $this->assertInstanceOf(MakeSearchableUniquely::class, new SendRecordsToSearch(collect()));
++        $this->assertInstanceOf(RemoveFromSearchUniquely::class, new WithdrawRecordsFromSearch(collect()));
++        $this->assertInstanceOf(ShouldBeUniqueUntilProcessing::class, new SendRecordsToSearch(collect()));
++    }
++
++    #[Test]
++    public function it_is_queued_only_once_the_transaction_commits(): void
++    {
++        config(['scout.queue' => ['connection' => null, 'queue' => 'default']]);
++        Contact::factory()->create();
++        config(['queue.default' => 'database']);
++
++        DB::transaction(function (): void {
++            Contact::sendToSearch(Contact::query());
++            Contact::withdrawFromSearch(Contact::query());
++
++            $this->assertSame(0, DB::table('jobs')->count());
++        });
++
++        $this->assertSame(['SendRecordsToSearch', 'WithdrawRecordsFromSearch'], $this->queuedJobNames());
++    }
++
++    #[Test]
++    public function it_is_queued_at_once_outside_a_transaction(): void
++    {
++        config(['scout.queue' => ['connection' => null, 'queue' => 'default']]);
++        Contact::factory()->create();
++        config(['queue.default' => 'database']);
++
++        Contact::sendToSearch(Contact::query());
++
++        $this->assertSame(['SendRecordsToSearch'], $this->queuedJobNames());
++    }
++
++    #[Test]
++    public function it_releases_its_unique_lock_when_the_transaction_rolls_back(): void
++    {
++        config(['scout.queue' => ['connection' => null, 'queue' => 'default']]);
++        Contact::factory()->create();
++        config(['queue.default' => 'database']);
++
++        DB::transaction(function (): void {
++            Contact::sendToSearch(Contact::query());
++            DB::rollBack();
++        });
++
++        $this->assertSame(0, DB::table('jobs')->count());
++
++        Contact::sendToSearch(Contact::query());
++
++        $this->assertSame(['SendRecordsToSearch'], $this->queuedJobNames());
++    }
++
++    /** @return list<string> */
++    private function queuedJobNames(): array
++    {
++        return DB::table('jobs')
++            ->orderBy('id')
++            ->pluck('payload')
++            ->map(fn (string $payload): string => class_basename(json_decode($payload, true)['displayName']))
++            ->all();
++    }
++}

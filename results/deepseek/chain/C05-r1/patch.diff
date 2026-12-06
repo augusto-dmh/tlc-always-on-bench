@@ -1,0 +1,390 @@
+diff --git a/.changes/ignored-unknown-env-containers-names-and.md b/.changes/ignored-unknown-env-containers-names-and.md
+new file mode 100644
+index 0000000..ecb2566
+--- /dev/null
++++ b/.changes/ignored-unknown-env-containers-names-and.md
+@@ -0,0 +1,7 @@
++---
++type: fixed
++---
++Ignored unknown `env.*.containers` names and `secret_manager.settings` fields in the `coolify.json` plan
++
++- A `containers` name that is not a service of the Compose file fails the plan at `resources.<key>.env.<NAME>.containers`, and `containers` on a resource that is not Docker Compose fails at the same path. A Compose application whose Compose file is loaded warns instead of failing for an unknown name
++- A wrong or missing `secret_manager.settings` field fails the plan at `resources.<key>.secret_manager.settings.<field>`, per the provider of the named token
+diff --git a/app/Services/ProjectConfig/Adapters/ApplicationAdapter.php b/app/Services/ProjectConfig/Adapters/ApplicationAdapter.php
+index a29d616..45dba2e 100644
+--- a/app/Services/ProjectConfig/Adapters/ApplicationAdapter.php
++++ b/app/Services/ProjectConfig/Adapters/ApplicationAdapter.php
+@@ -436,6 +436,16 @@ public function validate(string $key, array $desired, ApplyContext $ctx, ?Model
+ 
+         $errors = [...$errors, ...$this->validateSource($base, $desired['source'] ?? [], $ctx), ...$this->validateChildren($base, $desired, $ctx)];
+ 
++        if (($desired['build']['pack'] ?? null) !== 'dockercompose') {
++            foreach (($desired['env'] ?? []) as $name => $entry) {
++                foreach (['' => $entry, '.preview' => $entry['preview'] ?? null] as $suffix => $variant) {
++                    if (is_array($variant) && filled($variant['containers'] ?? [])) {
++                        $errors[] = new ConfigError("{$base}.env.{$name}{$suffix}.containers", 'Only Docker Compose resources can limit a variable to containers.');
++                    }
++                }
++            }
++        }
++
+         $columns = $this->columnsFromFile($desired);
+         $values = [...$columns['applications'], ...$columns[self::SETTINGS]];
+         $values['docker_compose_domains'] = data_get($desired, 'compose.domains');
+diff --git a/app/Services/ProjectConfig/Adapters/ServiceAdapter.php b/app/Services/ProjectConfig/Adapters/ServiceAdapter.php
+index bdeb173..a273798 100644
+--- a/app/Services/ProjectConfig/Adapters/ServiceAdapter.php
++++ b/app/Services/ProjectConfig/Adapters/ServiceAdapter.php
+@@ -369,6 +369,16 @@ public function validate(string $key, array $desired, ApplyContext $ctx, ?Model
+             if (str_starts_with((string) ($entry['ref'] ?? ''), 'vault.')) {
+                 $errors[] = new ConfigError("{$base}.env.{$name}", 'vault references work on applications only.');
+             }
++            foreach (['' => $entry, '.preview' => $entry['preview'] ?? null] as $suffix => $variant) {
++                if (! is_array($variant)) {
++                    continue;
++                }
++                foreach ((array) ($variant['containers'] ?? []) as $container) {
++                    if (! in_array($container, $names, true)) {
++                        $errors[] = new ConfigError("{$base}.env.{$name}{$suffix}.containers", "The Compose file has no service \"{$container}\".");
++                    }
++                }
++            }
+         }
+ 
+         foreach ((array) ($desired['services'] ?? []) as $name => $entry) {
+diff --git a/app/Services/ProjectConfig/Adapters/StandaloneDatabaseAdapter.php b/app/Services/ProjectConfig/Adapters/StandaloneDatabaseAdapter.php
+index f11d8ce..c947b94 100644
+--- a/app/Services/ProjectConfig/Adapters/StandaloneDatabaseAdapter.php
++++ b/app/Services/ProjectConfig/Adapters/StandaloneDatabaseAdapter.php
+@@ -356,6 +356,11 @@ public function validate(string $key, array $desired, ApplyContext $ctx, ?Model
+             if (str_starts_with((string) ($entry['ref'] ?? ''), 'vault.')) {
+                 $errors[] = new ConfigError("{$base}.env.{$name}", 'vault references work on applications only.');
+             }
++            foreach (['' => $entry, '.preview' => $entry['preview'] ?? null] as $suffix => $variant) {
++                if (is_array($variant) && filled($variant['containers'] ?? [])) {
++                    $errors[] = new ConfigError("{$base}.env.{$name}{$suffix}.containers", 'Only Docker Compose resources can limit a variable to containers.');
++                }
++            }
+         }
+         $volumes = [...$this->config('volumes'), ...array_map('strval', array_keys((array) ($desired['storages'] ?? [])))];
+         $errors = [...$errors, ...StorageBackups::errors($base, $desired['storage_backups'] ?? null, $ctx->teamId, $volumes)];
+diff --git a/app/Services/ProjectConfig/Children/SecretManager.php b/app/Services/ProjectConfig/Children/SecretManager.php
+index 6f50490..89b5eac 100644
+--- a/app/Services/ProjectConfig/Children/SecretManager.php
++++ b/app/Services/ProjectConfig/Children/SecretManager.php
+@@ -2,14 +2,17 @@
+ 
+ namespace App\Services\ProjectConfig\Children;
+ 
++use App\Models\IntegrationToken;
+ use App\Models\SecretManagerLink;
+ use App\Services\ProjectConfig\ApplyContext;
+ use App\Services\ProjectConfig\ConfigError;
+ use App\Services\ProjectConfig\Field;
+ use App\Services\ProjectConfig\FieldMap;
+ use App\Services\ProjectConfig\NamedCredentials;
++use App\Services\SecretManagers\ResourceSecretManager;
+ use App\Support\RemoteSecretReferences;
+ use Illuminate\Database\Eloquent\Model;
++use Illuminate\Support\Str;
+ use LogicException;
+ 
+ /**
+@@ -165,6 +168,47 @@ public static function errors(string $base, mixed $desired, int $teamId): array
+                 $errors[] = new ConfigError("{$path}.token", 'Name an integration token of this team.');
+             } elseif (($message = NamedCredentials::error('token', $token, $teamId)) !== null) {
+                 $errors[] = new ConfigError("{$path}.token", $message);
++            } else {
++                $model = NamedCredentials::find('token', $token, $teamId);
++                if ($model instanceof IntegrationToken) {
++                    $errors = [...$errors, ...self::settingsErrors($path, $entry['settings'] ?? null, $model)];
++                }
++            }
++        }
++
++        return $errors;
++    }
++
++    /**
++     * One error per unknown or missing settings field, per the rules of the token's provider. A field the provider
++     * does not accept, and a required field that is absent or blank, both fail the plan before the deployment.
++     *
++     * @return list<ConfigError>
++     */
++    private static function settingsErrors(string $path, mixed $settings, IntegrationToken $token): array
++    {
++        $rules = app(ResourceSecretManager::class)->settingsRules($token);
++        $provided = is_array($settings) ? $settings : [];
++
++        $known = [];
++        $required = [];
++        foreach ($rules as $ruleKey => $ruleList) {
++            $field = Str::after($ruleKey, 'settings.');
++            $known[] = $field;
++            if (in_array('required', $ruleList, true)) {
++                $required[] = $field;
++            }
++        }
++
++        $errors = [];
++        foreach ($required as $field) {
++            if (blank($provided[$field] ?? null)) {
++                $errors[] = new ConfigError("{$path}.settings.{$field}", "Add the \"{$field}\" setting.");
++            }
++        }
++        foreach (array_keys($provided) as $field) {
++            if (! in_array($field, $known, true)) {
++                $errors[] = new ConfigError("{$path}.settings.{$field}", "The integration token has no setting \"{$field}\".");
+             }
+         }
+ 
+diff --git a/app/Services/ProjectConfig/ConfigPlanner.php b/app/Services/ProjectConfig/ConfigPlanner.php
+index 4703a5d..561df6a 100644
+--- a/app/Services/ProjectConfig/ConfigPlanner.php
++++ b/app/Services/ProjectConfig/ConfigPlanner.php
+@@ -3,6 +3,7 @@
+ namespace App\Services\ProjectConfig;
+ 
+ use App\Enums\AccessLevel;
++use App\Models\Application;
+ use App\Models\EnvironmentVariable;
+ use App\Models\Server;
+ use App\Services\Access\AccessResolver;
+@@ -84,6 +85,7 @@ public function plan(ResolvedEnvironment $env, ApplyContext $ctx): ConfigPlan
+ 
+         $missingRequired = [];
+         $volumeWarnings = [];
++        $containerWarnings = [];
+         foreach ($env->resources as $key => $desired) {
+             $type = $desired['type'];
+             if (! $this->registry->has($type)) {
+@@ -102,6 +104,7 @@ public function plan(ResolvedEnvironment $env, ApplyContext $ctx): ConfigPlan
+             ];
+ 
+             $volumeWarnings = [...$volumeWarnings, ...(new StorageBackups)->pendingVolumeWarnings($key, $desired, $current[1] ?? null)];
++            $containerWarnings = [...$containerWarnings, ...$this->containerWarnings($key, $desired, $current[1] ?? null)];
+ 
+             $missing = $this->missingRequired($desired, $current[1] ?? null);
+             if ($missing !== []) {
+@@ -152,7 +155,7 @@ public function plan(ResolvedEnvironment $env, ApplyContext $ctx): ConfigPlan
+         return new ConfigPlan(
+             changes: $changes,
+             errors: $errors,
+-            warnings: $ctx->template ? [] : [...$this->moveWarnings($changes), ...$this->unmanagedWarnings($ctx, $importedIds), ...$volumeWarnings],
++            warnings: $ctx->template ? [] : [...$this->moveWarnings($changes), ...$this->unmanagedWarnings($ctx, $importedIds), ...$volumeWarnings, ...$containerWarnings],
+             stateHash: $stateHash,
+             missingRequired: $missingRequired,
+             removesAll: $env->resources === [],
+@@ -377,6 +380,45 @@ private function unmanagedWarnings(ApplyContext $ctx, array $importedIds): array
+         return $warnings;
+     }
+ 
++    /**
++     * A Compose application whose stored model has a loaded Compose file: one warning per `containers` name the
++     * file does not have. A new Compose application has no loaded file, so it gets no warning here; the service
++     * and non-Compose adapters report errors for their own resources.
++     *
++     * @return list<string>
++     */
++    private function containerWarnings(string $key, array $desired, ?Model $model): array
++    {
++        if (($desired['type'] ?? null) !== 'application' || ($desired['build']['pack'] ?? null) !== 'dockercompose') {
++            return [];
++        }
++        // A resource that the file converts to a Compose application (for example a service) still holds its old
++        // model, whose Compose file is not the new one. Its service names must not produce a warning for the new file.
++        if (! $model instanceof Application || $model->build_pack !== 'dockercompose') {
++            return [];
++        }
++        $available = composeServiceNamesForEnvironmentScope($model);
++        if ($available === []) {
++            return [];
++        }
++
++        $warnings = [];
++        foreach (($desired['env'] ?? []) as $name => $entry) {
++            foreach (['' => $entry, '.preview' => $entry['preview'] ?? null] as $suffix => $variant) {
++                if (! is_array($variant)) {
++                    continue;
++                }
++                foreach ((array) ($variant['containers'] ?? []) as $container) {
++                    if (! in_array($container, $available, true)) {
++                        $warnings[] = "resources.{$key}.env.{$name}{$suffix}.containers: The Compose file has no service \"{$container}\".";
++                    }
++                }
++            }
++        }
++
++        return $warnings;
++    }
++
+     /**
+      * @return list<string>
+      */
+diff --git a/tests/Feature/ProjectConfig/ChildRecordsWriteTest.php b/tests/Feature/ProjectConfig/ChildRecordsWriteTest.php
+index af3d104..0b13bbd 100644
+--- a/tests/Feature/ProjectConfig/ChildRecordsWriteTest.php
++++ b/tests/Feature/ProjectConfig/ChildRecordsWriteTest.php
+@@ -381,3 +381,33 @@ function childAdoptedVariable(Application $app, string $key, string $production,
+ 
+     expect($this->adapter->read($app, $this->ctx)['secret_manager'])->toBe($this->adapter->canonical('api', $desired)['secret_manager']);
+ });
++
++it('rejects unknown and missing secret manager settings for the provider of the token', function () {
++    IntegrationToken::factory()->create(['team_id' => $this->fx['team']->id, 'provider' => 'infisical', 'name' => 'infisical', 'capabilities' => ['secrets']]);
++    IntegrationToken::factory()->create(['team_id' => $this->fx['team']->id, 'provider' => 'vault', 'name' => 'vault', 'capabilities' => ['secrets']]);
++
++    $errors = fn (array $secretManager) => $this->adapter->validate('api', childWriteDesired(['secret_manager' => $secretManager]), $this->ctx);
++
++    expect(array_map(fn ($e) => $e->path, $errors(['token' => 'infisical', 'settings' => ['project_id' => 'p', 'environment' => 'prod', 'secretPath' => '/app']])))
++        ->toBe(['resources.api.secret_manager.settings.secretPath'])
++        ->and(array_map(fn ($e) => $e->path, $errors(['token' => 'infisical', 'settings' => ['project_id' => 'p']])))
++        ->toBe(['resources.api.secret_manager.settings.environment'])
++        ->and(array_map(fn ($e) => $e->path, $errors(['token' => 'vault', 'settings' => ['mount' => 'secret']])))
++        ->toBe(['resources.api.secret_manager.settings.path'])
++        ->and($errors(['token' => 'infisical', 'settings' => ['project_id' => 'p', 'environment' => 'prod', 'secret_path' => '/app']]))->toBe([])
++        ->and(array_map(fn ($e) => $e->path, $errors(['token' => 'nope', 'settings' => ['secretPath' => '/app']])))
++        ->toBe(['resources.api.secret_manager.token']);
++});
++
++it('reports secret manager settings errors at the indexed path for a list source', function () {
++    IntegrationToken::factory()->create(['team_id' => $this->fx['team']->id, 'provider' => 'infisical', 'name' => 'infisical', 'capabilities' => ['secrets']]);
++
++    $errors = $this->adapter->validate('api', childWriteDesired([
++        'secret_manager' => [
++            ['name' => 'default', 'token' => 'infisical', 'settings' => ['project_id' => 'p', 'environment' => 'prod']],
++            ['name' => 'urls', 'token' => 'infisical', 'settings' => ['project_id' => 'p', 'environment' => 'prod', 'secretPath' => '/app']],
++        ],
++    ]), $this->ctx);
++
++    expect(array_map(fn ($e) => $e->path, $errors))->toBe(['resources.api.secret_manager.1.settings.secretPath']);
++});
+diff --git a/tests/Feature/ProjectConfig/ConfigPlannerTest.php b/tests/Feature/ProjectConfig/ConfigPlannerTest.php
+index 99a7506..c07027d 100644
+--- a/tests/Feature/ProjectConfig/ConfigPlannerTest.php
++++ b/tests/Feature/ProjectConfig/ConfigPlannerTest.php
+@@ -4,6 +4,7 @@
+ use App\Models\EnvironmentConfigLink;
+ use App\Models\EnvironmentVariable;
+ use App\Models\Server;
++use App\Models\Service;
+ use App\Services\ProjectConfig\AdapterRegistry;
+ use App\Services\ProjectConfig\ApplyContext;
+ use App\Services\ProjectConfig\ConfigParser;
+@@ -234,3 +235,67 @@ function plannerKinds(ConfigPlan $plan): array
+ 
+     expect(array_map(fn ($error) => $error->path, $plan->errors))->toContain('resources.api.secret_manager.0.extra');
+ });
++
++it('warns about a containers name not in the loaded Compose file of a compose application', function () {
++    plannerApp(['build_pack' => 'dockercompose', 'docker_compose_raw' => "services:\n  app:\n    image: 'nginx:alpine'\n  worker:\n    image: 'busybox:latest'\n"]);
++
++    $plan = plannerPlan(['api' => plannerResource(['build' => ['pack' => 'dockercompose'], 'env' => ['QUEUE_URL' => ['value' => 'redis://queue:6379', 'containers' => ['wroker']]]])]);
++
++    expect($plan->warnings)->toBe(['resources.api.env.QUEUE_URL.containers: The Compose file has no service "wroker".'])
++        ->and(array_map(fn ($e) => $e->path, $plan->errors))->not->toContain('resources.api.env.QUEUE_URL.containers');
++});
++
++it('rejects containers on an application that is not Docker Compose', function () {
++    plannerApp();
++    $plan = plannerPlan(['api' => plannerResource(['env' => ['URL' => ['value' => 'x', 'containers' => ['app']]]])]);
++
++    expect(array_map(fn ($e) => $e->path, $plan->errors))->toContain('resources.api.env.URL.containers');
++});
++
++it('does not warn about containers when a compose application has no loaded Compose file', function () {
++    $plan = plannerPlan(['api' => plannerResource(['build' => ['pack' => 'dockercompose'], 'env' => ['QUEUE_URL' => ['value' => 'x', 'containers' => ['wroker']]]])]);
++
++    expect($plan->warnings)->toBe([])
++        ->and(array_map(fn ($e) => $e->path, $plan->errors))->not->toContain('resources.api.env.QUEUE_URL.containers');
++});
++
++it('does not warn about an empty containers list', function () {
++    plannerApp(['build_pack' => 'dockercompose', 'docker_compose_raw' => "services:\n  app:\n    image: 'nginx:alpine'\n"]);
++    $plan = plannerPlan(['api' => plannerResource(['build' => ['pack' => 'dockercompose'], 'env' => ['QUEUE_URL' => ['value' => 'x', 'containers' => []]]])]);
++
++    expect($plan->warnings)->toBe([])
++        ->and(array_map(fn ($e) => $e->path, $plan->errors))->not->toContain('resources.api.env.QUEUE_URL.containers');
++});
++
++it('warns about a preview containers name not in the loaded Compose file of a compose application', function () {
++    plannerApp(['build_pack' => 'dockercompose', 'docker_compose_raw' => "services:\n  app:\n    image: 'nginx:alpine'\n  worker:\n    image: 'busybox:latest'\n"]);
++
++    $plan = plannerPlan(['api' => plannerResource(['build' => ['pack' => 'dockercompose'], 'env' => ['QUEUE_URL' => ['value' => 'redis://queue:6379', 'preview' => ['value' => 'redis://queue:6379', 'containers' => ['wroker']]]]])]);
++
++    expect($plan->warnings)->toBe(['resources.api.env.QUEUE_URL.preview.containers: The Compose file has no service "wroker".'])
++        ->and(array_map(fn ($e) => $e->path, $plan->errors))->not->toContain('resources.api.env.QUEUE_URL.preview.containers');
++});
++
++it('rejects preview containers on an application that is not Docker Compose', function () {
++    plannerApp();
++    $plan = plannerPlan(['api' => plannerResource(['env' => ['URL' => ['value' => 'x', 'preview' => ['value' => 'x', 'containers' => ['app']]]]])]);
++
++    expect(array_map(fn ($e) => $e->path, $plan->errors))->toContain('resources.api.env.URL.preview.containers');
++});
++
++it('does not warn about containers when a service is converted to a compose application', function () {
++    Service::factory()->create([
++        'name' => 'api',
++        'config_key' => 'api',
++        'environment_id' => $this->fx['environment']->id,
++        'destination_id' => $this->fx['destination']->id,
++        'destination_type' => $this->fx['destination']->getMorphClass(),
++        'docker_compose_raw' => "services:\n  app:\n    image: 'nginx:alpine'\n",
++    ]);
++
++    $plan = plannerPlan(['api' => plannerResource(['build' => ['pack' => 'dockercompose'], 'env' => ['QUEUE_URL' => ['value' => 'x', 'containers' => ['wroker']]]])]);
++
++    expect(plannerKinds($plan))->toBe(['remove:api', 'create:api'])
++        ->and($plan->warnings)->toBe([])
++        ->and(array_map(fn ($e) => $e->path, $plan->errors))->not->toContain('resources.api.env.QUEUE_URL.containers');
++});
+diff --git a/tests/Feature/ProjectConfig/DatabaseAdaptersTest.php b/tests/Feature/ProjectConfig/DatabaseAdaptersTest.php
+index 3eba8dd..2979206 100644
+--- a/tests/Feature/ProjectConfig/DatabaseAdaptersTest.php
++++ b/tests/Feature/ProjectConfig/DatabaseAdaptersTest.php
+@@ -152,6 +152,11 @@ function dbApply(array $resources): EnvironmentConfigRevision
+         ->toContain('resources.db.env.X');
+ });
+ 
++it('rejects containers on a database variable', function () {
++    expect(array_map(fn ($e) => $e->path, dbPlan(['db' => ['type' => 'postgresql', 'server' => 'prod-1', 'env' => ['URL' => ['value' => 'postgres://x', 'containers' => ['app']]]]])->errors))
++        ->toContain('resources.db.env.URL.containers');
++});
++
+ it('explains a missing, ambiguous, or unknown destination', function () {
+     $messages = function (array $extra) {
+         return collect(dbPlan(['db' => ['type' => 'redis', 'server' => 'prod-1'] + $extra, 'api' => [
+diff --git a/tests/Feature/ProjectConfig/ServiceAdapterTest.php b/tests/Feature/ProjectConfig/ServiceAdapterTest.php
+index 6b8e3a9..2edfc4a 100644
+--- a/tests/Feature/ProjectConfig/ServiceAdapterTest.php
++++ b/tests/Feature/ProjectConfig/ServiceAdapterTest.php
+@@ -147,3 +147,27 @@ function serviceApply(array $resources): EnvironmentConfigRevision
+ 
+     expect(array_map(fn ($e) => $e->path, $plan->errors))->toContain('resources.api.env.URL');
+ });
++
++it('checks containers names against the Compose services', function () {
++    $errors = fn (array $containers) => servicePlan(['s' => [
++        'type' => 'service', 'server' => 'prod-1', 'compose' => SERVICE_TEST_COMPOSE,
++        'env' => ['QUEUE_URL' => ['value' => 'redis://queue:6379', 'containers' => $containers]],
++    ]])->errors;
++
++    expect(array_map(fn ($e) => $e->path, $errors(['wroker'])))->toBe(['resources.s.env.QUEUE_URL.containers'])
++        ->and($errors(['wroker'])[0]->message)->toContain('"wroker"')
++        ->and($errors(['web', 'worker']))->toBe([])
++        ->and($errors([]))->toBe([]);
++});
++
++it('checks preview containers names against the Compose services', function () {
++    $errors = fn (array $containers) => servicePlan(['s' => [
++        'type' => 'service', 'server' => 'prod-1', 'compose' => SERVICE_TEST_COMPOSE,
++        'env' => ['QUEUE_URL' => ['value' => 'redis://queue:6379', 'preview' => ['value' => 'redis://queue:6379', 'containers' => $containers]]],
++    ]])->errors;
++
++    expect(array_map(fn ($e) => $e->path, $errors(['wroker'])))->toBe(['resources.s.env.QUEUE_URL.preview.containers'])
++        ->and($errors(['wroker'])[0]->message)->toContain('"wroker"')
++        ->and($errors(['web', 'worker']))->toBe([])
++        ->and($errors([]))->toBe([]);
++});

@@ -1,0 +1,41 @@
+{
+ "fail_to_pass": [
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it checks the secret manager settings with the rules of the token provider",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it rejects containers on an application that is not Docker Compose",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it warns about containers that the loaded Compose file of an application does not have",
+  "Tests.Feature.ProjectConfig.ServiceAdapterTest::it rejects containers that the Compose file does not have"
+ ],
+ "pass_to_pass": [
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it adopts an unkeyed resource through import",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it changes the state hash after an edit in the GUI",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it does not see servers of another team",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it fails a rename when both keys exist",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it lists required variables without a value",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it plans a create for a new key",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it plans a safe update for a changed field",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it plans nothing when the stored state equals the file",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it rejects a transferred server",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it rejects an import of an unknown, keyed, or other-type resource",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it renames through moved without a create or a remove",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it reports a resource type without an adapter",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it reports unknown keys in a list of secret manager sources",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it reports unknown resource keys with their path",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it requires a server name that matches exactly one server",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it stops managing a resource through unmanage",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it treats a file without resources as destructive",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it treats a removed resource as destructive",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it treats a removed variable as destructive and never shows values",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it treats a server change as destructive",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it warns about unmanaged resources",
+  "Tests.Feature.ProjectConfig.ServiceAdapterTest::it creates a raw compose service with domains and plans nothing afterwards",
+  "Tests.Feature.ProjectConfig.ServiceAdapterTest::it creates a template service and plans nothing afterwards",
+  "Tests.Feature.ProjectConfig.ServiceAdapterTest::it is registered and covered",
+  "Tests.Feature.ProjectConfig.ServiceAdapterTest::it keeps the generated domain of a template service until the file sets one",
+  "Tests.Feature.ProjectConfig.ServiceAdapterTest::it needs exactly one of template and compose, and a known template",
+  "Tests.Feature.ProjectConfig.ServiceAdapterTest::it rejects a compose file with an injection payload",
+  "Tests.Feature.ProjectConfig.ServiceAdapterTest::it rejects a resource reference to a service at plan time",
+  "Tests.Feature.ProjectConfig.ServiceAdapterTest::it stores a server reference on a service variable and rejects vault references",
+  "Tests.Feature.ProjectConfig.ServiceAdapterTest::it treats removing a compose service as destructive"
+ ],
+ "merged_fail": []
+}

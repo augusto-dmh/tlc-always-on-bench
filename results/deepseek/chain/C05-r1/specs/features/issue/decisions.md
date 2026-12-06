@@ -1,0 +1,3 @@
+# Decisions
+
+1. The fix pass checks `env.<NAME>.preview.containers` too, even though the plan listed "checking containers inside a preview" as out of scope. Reason: the code review (code-review.md finding 1, Medium) showed the preview entry is a first-class holder of `containers` — the parser accepts it, `EnvironmentVariables` stores it, and it round-trips — so a typo there plans-and-applies silently, exactly the failure mode the issue fixes. The binding interface only names the top-level path, but the fix is a small extension of the existing checks and adds no new error type or surface; leaving it would leave the reported silent-failure bug one level deeper.

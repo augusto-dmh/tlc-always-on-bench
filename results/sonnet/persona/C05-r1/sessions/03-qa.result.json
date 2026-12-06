@@ -1,0 +1,33 @@
+{
+ "name": "03-qa",
+ "seconds": 120.4,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "**Test report**\n\n**Run**\n- `ConfigPlannerTest.php`: 24 passed, 1 skipped. The skip is \"it reports a resource type without an adapter \u2192 keydb has an adapter\". It is a hard-coded skip in an existing test, not caused by this change.\n- Every other file in `tests/Feature/ProjectConfig` (37 files), run one at a time with the memory limit lifted: all pass except `ConfigCoverageTest`.\n- `ConfigCoverageTest` fails with `local_file_volumes.variable_fs_path` has no decision. It fails the same way at the base commit `b0d67ec`, so the change did not cause it.\n- I did not run the full suite outside `ProjectConfig`. Pint was not re-run.\n\n**Scenarios I probed**\nI used a throwaway test, which I deleted afterwards.\n- Infisical with valid settings: no errors.\n- Infisical with an empty `project_id`: one error at `settings.project_id`.\n- Infisical with no `settings`: two errors, for `project_id` and `environment`.\n- Unknown token name: only the token error shows, with no settings errors.\n- `settings` as a list or a string: one error at the `settings` path.\n- Doppler with a key: \"Unknown setting. This provider has no settings.\"\n- `env.A.preview.containers` on a non-Compose application: error at the preview path.\n- `containers` on a database: error.\n- `containers` on an application with no build pack set: error.\n- A Compose application whose file is not loaded: no error and no warning.\n- Parser-level rejection of non-list or non-string `containers`: this was already in place and still works.\n\n**Defects**\n1. **Cosmetic, minor.** Required-field messages read \"The settings.project id field is required.\" The path is correct, but the text comes from the validator attribute name, so it is awkward. Steps: set `secret_manager.settings` to `{project_id: ''}` on an Infisical source. Expected: a message like \"project_id is required\". Actual: \"The settings.project id field is required.\"\n2. **Repository hygiene.** `package-lock.json` (about 1,900 lines) is in the diff and is also staged. The summary does not mention it, and the change does not need it. It looks accidental, and the repo uses `aube`. I did not check whether it is tracked in `HEAD`.\n3. I accidentally ran `git stash`, which removed the staged `package-lock.json`. I restored it with `git stash pop`, and the stash list is empty. The working tree is back to its original state.\n\n**Not covered by any test**\n- Doppler, Vault and unknown-provider settings.\n- A missing required key, the \"settings is not an object\" case, and a bad token. I checked these only by hand.\n- Database `containers`, `preview.containers`, and an application with no build pack set.\n- Compose applications: an unloaded file producing no warning, and a database `secret_manager` with `checkRefs: false`.\n- Service and database adapters with `secret_manager` settings.\n- No test for the change file or Pint.\n\n**Verdict: PASSED.** The new behavior works as described, and the only failing test fails the same way without the change. Please remove or explain `package-lock.json`.",
+ "input": 16,
+ "output": 4315,
+ "reasoning": 0,
+ "cache_read": 607617,
+ "cache_write": 77036,
+ "steps": 8,
+ "tool_calls": 8,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "api_price_usd": 0.4121,
+ "quota": {
+  "before": {
+   "five_hour": 0.78,
+   "seven_day": 0.23,
+   "five_hour_resets": 1796542200
+  },
+  "after": {
+   "five_hour": 0.79,
+   "seven_day": 0.23,
+   "five_hour_resets": 1796542200
+  }
+ }
+}

@@ -1,0 +1,53 @@
+{
+ "task": "M08",
+ "variant": "plain",
+ "rep": "1",
+ "model": "opencode-go/deepseek-v4-pro",
+ "sessions": [
+  {
+   "name": "01-build",
+   "seconds": 2215.8,
+   "exit": 0,
+   "timed_out": false,
+   "errors": [],
+   "final_text": "Done. The fix is implemented, tested, and committed on branch `2026-12-06-search-sync-after-commit` (commit `1d745ce`).\n\n## What I did\n\nThe bug: `CreateContact` runs in a transaction, and `UpdateContactNameRepresentations` dispatches `Contact::sendToSearch()` before `display_name_representation_id` is set. The dispatched `MakeSearchableUniquely` job was queued immediately (before commit), so an idle worker could pick it up, restore no row, index nothing, and release the unique lock. The sync the model observer dispatches after commit was then absorbed by the lock, leaving the contact out of search.\n\nThe fix queues the sync and removal jobs only after the transaction commits:\n\n- `App\\Jobs\\SendRecordsToSearch` extends `Laravel\\Scout\\Jobs\\MakeSearchableUniquely` with `$afterCommit = true`.\n- `App\\Jobs\\WithdrawRecordsFromSearch` extends `Laravel\\Scout\\Jobs\\RemoveFromSearchUniquely` with `$afterCommit = true`.\n- `AppServiceProvider::configureSearch()` now registers those two instead of the Scout jobs directly.\n- Tests: `tests/Unit/Jobs/SendRecordsToSearchTest.php`, `tests/Unit/Jobs/WithdrawRecordsFromSearchTest.php` (class hierarchy + `afterCommit`), and a registration test in `AppServiceProviderTest`.\n- Changelog entry `changelog/2026-12-06-01M95Q4ENKFDVWMF71WAHRYAK0-contacts-added-by-app-appear-in-search.md` plus translations into all 32 non-English locales.\n\n## Definition of done\n\n1. Changed files \u2014 done, listed via `git status`/`git diff`.\n2. Affected tests \u2014 done; new job tests and provider test pass.\n3. Whole suite \u2014 done; 9529 tests, 0 failures, 50 skipped.\n4. Translations \u2014 done; `monica:localize --check` reports \"up to date\".\n5. PHPStan \u2014 done; 0 errors (`--memory-limit=1G`).\n6. Pint + licence \u2014 Pint done (passes). `uvx reuse lint` skipped: `uvx` is not installed; I added the SPDX notice manually to the four new PHP files.\n7. Changelog entry \u2014 done.\n8. API endpoint \u2014 skipped; this restores behavior the API already has, no new capability.\n9. API documentation \u2014 skipped (8 skipped).\n10. MCP tool \u2014 skipped (8 skipped).\n11. Product docs/help bubble \u2014 skipped; nothing the reader sees changed.\n\n## Blocked on me\n\n- `reuse lint` could not run (`uvx` not installed), so I could not mechanically confirm REUSE compliance. The four new PHP files carry the SPDX notice, and `changelog/**` is already covered in `REUSE.toml`.\n- The project's translations skill requires translation subagents running on `sonnet`, but only `opencode-go/deepseek-v4-pro` is available in this environment. I used `general` subagents (default model) instead; I did not write translations myself.\n\n## Changed\n\n- `app/Jobs/SendRecordsToSearch.php` (new)\n- `app/Jobs/WithdrawRecordsFromSearch.php` (new)\n- `app/Providers/AppServiceProvider.php`\n- `tests/Unit/Jobs/SendRecordsToSearchTest.php` (new)\n- `tests/Unit/Jobs/WithdrawRecordsFromSearchTest.php` (new)\n- `tests/Unit/Providers/AppServiceProviderTest.php`\n- `changelog/2026-12-06-...-contacts-added-by-app-appear-in-search.md` (new)\n- `lang/*.json` (33 files, two new changelog keys each)\n\n## Found\n\n- `composer test:parallel` crashes in this environment (`laravel/pao` memory exhaustion, 128M limit; the agent env var `OPENCODE_SESSION_ID` is not among the vars the script unsets). I ran the full suite via `php -d memory_limit=2G vendor/phpunit/phpunit/phpunit --configuration=phpunit.xml` instead.\n- No other app code references `MakeSearchableUniquely`/`RemoveFromSearchUniquely` directly outside `specs/`, so no further registration changes were needed.",
+   "input": 1232890,
+   "output": 36698,
+   "reasoning": 86853,
+   "cache_read": 21056540,
+   "cache_write": 0,
+   "steps": 121,
+   "tool_calls": 156,
+   "subagents": 4,
+   "models": [
+    "deepseek-v4-pro"
+   ]
+  }
+ ],
+ "input": 1232890,
+ "output": 36698,
+ "reasoning": 86853,
+ "cache_read": 21056540,
+ "cache_write": 0,
+ "steps": 121,
+ "tool_calls": 156,
+ "seconds": 2215.8,
+ "timed_out": false,
+ "errors": 0,
+ "score": {
+  "task": "M08",
+  "patch_lines": 882,
+  "files_changed": 40,
+  "frontend_build_failed": false,
+  "f2p_total": 2,
+  "p2p_total": 0,
+  "f2p_passed": 2,
+  "p2p_passed": 0,
+  "ran": true,
+  "resolved": true,
+  "core_total": 2,
+  "core_passed": 2,
+  "core_resolved": true
+ },
+ "wall_seconds": 2241.2
+}

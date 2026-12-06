@@ -1,0 +1,101 @@
+# Quatro jeitos de trabalhar com agentes de código, medidos em duas correções reais
+
+Material do teste descrito no post "Agentes always-on deixaram programar menos chato, e isso não é o mesmo que
+deixar mais eficiente" (Tech Leads Club). Aqui estão o código que rodou o teste, as tarefas, os prompts de cada
+sessão, o diff que cada agente produziu e as notas.
+
+## Resultado em uma frase
+
+As 14 execuções resolveram a tarefa. Nenhum jeito de trabalhar ganhou em acerto, e a sessão simples foi a mais
+barata nos dois modelos.
+
+![Custo](charts/5-benchmark-custo.png)
+
+![Tempo](charts/6-benchmark-tempo.png)
+
+As tabelas completas, execução por execução, estão em [results/tables.md](results/tables.md).
+
+## O que foi comparado
+
+| Jeito | O que é | Onde está no código |
+|---|---|---|
+| Sessão simples (`plain`) | uma sessão, a issue, nenhuma skill | `bench2/variants.py`, `plain` |
+| Personas (`persona`) | engenheiro, depois revisor e QA com o diff colado, depois o engenheiro corrige | `persona`, textos em `bench2/personas/` |
+| Cadeia de skills (`chain`) | plano, build, verificação, code review e uma correção, uma sessão por etapa | `chain`, `chain_stages` |
+| Bots por papel (`openbot-role`) | três bots no OpenBot com os mesmos textos de persona | `openbot_role`, `scripts/openbot/ob.py` e `relay.ts` |
+
+Modelos: DeepSeek V4 Pro nos quatro (sessões pelo opencode, bots pelo OpenBot) e Claude Sonnet 5.5 nos três
+primeiros (Claude Code, `bench2/sonnet.py`). As duas colunas não se comparam entre si.
+
+## As tarefas
+
+| Id | Projeto | PR | Issue | O pedido |
+|---|---|---|---|---|
+| M08 | [monicahq/monica](https://github.com/monicahq/monica) | 8141 | 8140 | contatos criados pela API não aparecem na busca global |
+| C05 | [coollabsio/coolify](https://github.com/coollabsio/coolify) | 12705 | 12688 | o plano do `coolify.json` não valida dois campos que a API e a interface validam |
+
+Cada pasta em `monica/tasks/` e `coolify/tasks/` tem o commit de partida e o de merge (`meta.json`), o texto da issue (`issue.json`), a
+seção de interface entregue ao agente (`interface.md`) e o subconjunto central de testes (`core.json`). Os testes
+esperados de cada tarefa estão em `bench2/verify/<id>/expected.json`.
+
+## Como uma execução funciona
+
+1. O repositório é copiado no commit anterior ao PR, com o histórico do git zerado e as dependências instaladas
+   (`lib.base_dir`).
+2. O agente recebe o título e o corpo da issue (sem os comentários) e a seção de interface. Os endereços do
+   GitHub ficam bloqueados dentro do container (`lib.NO_UPSTREAM`).
+3. O modelo fica travado, e a execução é marcada se o registro do agente mostrar outro modelo.
+4. No fim, os arquivos de teste do PR real são copiados por cima do trabalho e rodados (`lib.score`). Resolvida
+   é passar em todos os testes novos sem quebrar os que já passavam.
+
+`bench2/matrix.py` roda a matriz do DeepSeek com um teto de gasto em dólares. `bench2/sonnet_matrix.py` roda a
+coluna do Sonnet com regras de parada por uso da assinatura. `bench2/aggregate.py` gera as tabelas.
+
+## O que tem em `results/`
+
+Por execução: `result.json` (tokens, tempo, sessões), `score.json` e `junit-score.xml` (a nota), `patch.diff`
+(tudo que o agente mudou), `sessions/*.prompt.md` (o prompt exato de cada sessão) e `sessions/*.result.json`
+(uso e resposta final de cada sessão). Nas execuções da cadeia, `specs/` tem o plano, as revisões e os arquivos
+de handoff que as etapas escreveram.
+
+Os registros brutos de eventos de cada sessão não estão aqui.
+
+`results/deepseek/_discarded/` guarda uma execução dos bots que foi descartada e refeita: o script deu o turno
+por encerrado cedo demais. `results/deepseek/spend.jsonl` é o registro de gasto, com essa execução incluída.
+
+## Skills usadas na cadeia
+
+- [`tlc-spec-lean`](https://github.com/tech-leads-club/agent-skills) (Tech Leads Club, CC-BY-4.0): plano, build
+  e review.
+- `cdv-code-review`, do [cdv-harness](https://github.com/Clube-do-Valor/cdv-harness) na versão v0.5.0.
+
+O teste instala as duas com o `harness sync` do próprio cdv-harness, sem editar o texto delas. As ordens
+permanentes que substituem a pessoa (ninguém responde pergunta, uma etapa por sessão) estão em
+`bench2/variants.py`, em `STANDING`.
+
+## Limites
+
+- Duas tarefas, dois projetos, uma repetição por combinação. Dá pra contar, não dá pra calcular taxa.
+- As tarefas são pequenas e uma sessão simples já resolve as duas, então o teste não diz nada sobre tarefas em
+  que a primeira tentativa erra.
+- Resolvida é passar nos testes dos mantenedores, que em parte dependem do desenho que eles escolheram.
+- A cadeia é o conjunto de skills encenado por um script, não o fluxo completo com entrevista e QA no navegador.
+- O OpenBot é um produto só e precisou de três ajustes pra um bot trabalhar no DeepSeek (janela de contexto,
+  vigia de silêncio, ferramentas de web). Os bots não rodaram no Sonnet.
+- Três das oito execuções do DeepSeek vieram das rodadas de prova (`reused_from` no `result.json`).
+- Nenhuma tarefa testa o que um bot deveria fazer melhor: gatilho de fora e memória de semanas.
+
+## Pra rodar de novo
+
+Precisa de Docker, da imagem de `monica/env/Dockerfile` (PHP 8.5, Composer, Node, Bun), de um clone de cada projeto em
+`monica/repo` e `coolify/repo`, do opencode com uma chave em `bench2/secrets/opencode.env` e, pros bots, de um
+OpenBot local. Os caminhos no código são os da máquina em que o teste rodou e esperam essa estrutura de pastas.
+
+## Licença
+
+O código deste repositório está sob a licença MIT ([LICENSE](LICENSE)).
+
+## Conteúdo de terceiros
+
+Os textos das issues em `monica/tasks/` e `coolify/tasks/` e os diffs em `results/` derivam do Monica (AGPL-3.0) e do Coolify (Apache-2.0) e seguem as
+licenças desses projetos.

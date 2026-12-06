@@ -1,0 +1,15 @@
+{
+ "name": "01-plan",
+ "seconds": 559.2,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "Plan phase complete.\n\n**Blocked on me**: nothing.\n\n**Changed**: wrote `.specs/features/issue/plan.md` (the Plan phase artifact) and `.specs/features/issue/handoffs/planner-01.md`. Both are git-ignored, so no commit; the tree is clean at `b17ac6f`.\n\n**Found**: the fix is a two-subclass change, fully determined by the request, so there was no product decision to ask. `validate_plan.py` passes with 0 errors and 0 warnings. The registration point is `AppServiceProvider::configureSearch()` (currently `Scout::makeSearchableUsing(MakeSearchableUniquely::class)` at line 238 and `removeFromSearchUsing(RemoveFromSearchUniquely::class)` at 239). The inherited `afterCommit` property from `Illuminate\\Bus\\Queueable` is untyped, so `public bool $afterCommit = true;` on the subclass is compatible. The repair command `monica:rebuild-search-index` already exists and needs no change. No tests were run, since the plan stage changes no application code.",
+ "input": 299001,
+ "output": 10260,
+ "reasoning": 26796,
+ "cache_read": 4195836,
+ "cache_write": 0,
+ "steps": 48,
+ "tool_calls": 70
+}

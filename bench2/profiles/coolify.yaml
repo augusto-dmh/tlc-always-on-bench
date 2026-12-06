@@ -1,0 +1,28 @@
+harness_source: local
+repo_name: coolify
+app_dir: .
+instructions_file: AGENTS.md
+extension_dir: docs/harness
+default_branch: main
+branch_prefixes:
+  - feat
+  - fix
+language_code: en
+language_ui: en
+vcs_host: github
+vcs_repo: coollabsio/coolify
+pr_cli: gh
+ticket_system: none
+commands_run_on: host
+cmd_test_backend: vendor/bin/pest
+cmd_test_backend_filter: vendor/bin/pest --filter
+cmd_format_backend: vendor/bin/pint
+backend_test_framework: pest
+ephemeral_patterns:
+  - .specs/
+role_orchestrator: bench deepseek high
+role_builder: bench deepseek high
+role_builder_risk: bench deepseek high
+role_verifier: bench deepseek high
+role_reviewer: bench deepseek high
+role_fixer: bench deepseek high

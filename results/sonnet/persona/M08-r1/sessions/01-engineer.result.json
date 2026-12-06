@@ -1,0 +1,33 @@
+{
+ "name": "01-engineer",
+ "seconds": 47.8,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "The fix is committed on branch `2026-12-06-search-jobs-after-commit`. The new job test passes, and so does the `Search|CreateContact` filter run (159 passed, 18 skipped). I did not run the full suite or PHPStan. The commit used a temporary author identity (Claude, noreply@anthropic.com) passed through environment variables, because git had none configured. I did not change the repository's git config.\n\n**Blocked on me**\n- Nothing.\n\n**Changed**\n- **New jobs:** `app/Jobs/SendRecordsToSearch.php` extends `MakeSearchableUniquely`, and `app/Jobs/WithdrawRecordsFromSearch.php` extends `RemoveFromSearchUniquely`. Both set `$afterCommit = true`, so neither is queued until the open transaction commits.\n- **Registration:** `AppServiceProvider` now registers these two jobs with Scout in place of the vendor ones. `Contact::sendToSearch()` and `withdrawFromSearch()` use them without further changes.\n- **Tests:** `tests/Unit/Jobs/SearchJobsTest.php` checks that Scout is configured with the two jobs and that both have `afterCommit` set. Its transaction test is weak, because `RefreshDatabase` already wraps the test in a transaction. It would not catch a regression on its own.\n- **Changelog:** I added `changelog/2026-12-06-\u2026-search-new-contacts.md`. Its ULID and timestamp are made up, so replace them if you need real ones.\n\n**Found**\n- Scout's own `after_commit` setting in `config/scout.php` only covers the model observer. It does not cover jobs queued through `queueMakeSearchable()`, so the job-level property was needed.\n- Contacts already missing from the index need `php artisan monica:rebuild-search-index`. I did not run it.\n- The `artisan test` runner hit the 128 MB PHP memory limit on a filtered run. I used `php -d memory_limit=-1 vendor/bin/phpunit` instead.",
+ "input": 24,
+ "output": 4296,
+ "reasoning": 0,
+ "cache_read": 722872,
+ "cache_write": 54299,
+ "steps": 12,
+ "tool_calls": 11,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "api_price_usd": 0.3325,
+ "quota": {
+  "before": {
+   "five_hour": 0.62,
+   "seven_day": 0.22,
+   "five_hour_resets": 1796542200
+  },
+  "after": {
+   "five_hour": 0.62,
+   "seven_day": 0.22,
+   "five_hour_resets": 1796542200
+  }
+ }
+}

@@ -1,0 +1,33 @@
+{
+ "name": "03-qa",
+ "seconds": 94.0,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "## Test report\n\n**Verdict: PASSED**, with one failure that is not caused by this change, and weak test coverage of the fix itself.\n\n### What I ran\n| Command | Result |\n|---|---|\n| `phpunit tests/Unit/Jobs/SearchJobsTest.php` | 2 passed |\n| `phpunit --filter 'Search\\|Contact'` (1460 tests) | 1441 passed, 18 skipped, 1 failed |\n| PHPStan on `app/Jobs` and `AppServiceProvider.php` | No errors |\n| Pint `--dirty` | Passed |\n| Mutation check: set `$afterCommit = false` in both jobs, rerun `SearchJobsTest`, then restore | See defect 2. The working tree is clean again. |\n\nI did not run the full suite. `--filter 'Search|Contact'` covered most of what this change touches.\n\n### Scenarios checked\n- Scout is configured with `SendRecordsToSearch` and `WithdrawRecordsFromSearch`. Scout builds jobs from `Scout::$makeSearchableJob` and `Scout::$removeFromSearchJob`, so `Contact::sendToSearch()` and `withdrawFromSearch()` pick them up. The existing callers (`DestroyVault`, `RollBackAccountImport`, `UpdateValueListItem`, `RebuildSearchIndex`) need no change.\n- Both new jobs extend the unique Scout jobs, so uniqueness behaviour is unchanged.\n- Both set `afterCommit = true`.\n- I found no regression in the Contact and Search tests, apart from defect 1.\n\n### Defects\n1. **`ContactFileContentControllerTest::it_asks_who_is_calling` fails** with a 500 (`LogicException: Invalid key supplied` in `CryptKey`, raised from `PassportServiceProvider`). This looks like missing Passport key files in the environment. It occurs in the Passport guard and has nothing to do with search jobs. I did not rerun it on `main` to confirm that, so that part is unconfirmed.\n2. **The transaction test does not test the fix.**\n   - With `afterCommit` set to `false` in both jobs, `it_waits_for_the_transaction_to_commit_before_it_is_queued` still failed. The failure came only from the last two lines, `assertTrue((new \u2026)->afterCommit)`, which just check the property.\n   - `Bus::assertNothingDispatched()` inside the `DB::transaction` passed either way. `Bus::fake()` evidently does not defer dispatch until commit, and `RefreshDatabase` already holds an outer transaction.\n   - A regression that removed `afterCommit` would be caught only by the property assertions. The \"nothing is queued before commit\" behaviour has no real coverage.\n3. **Changelog**: the ULID `01M9A2B3C4D5E6F7G8H9J0K1M2` is invented, as your colleague said. Its first character after the timestamp prefix is outside the valid ULID range, so it may fail any changelog validation. I did not check whether the project validates changelog IDs. Replace it with a real ULID.\n\n### Not covered by any test\n- That a job dispatched inside a real committed transaction is queued only after the commit, and not queued if the transaction rolls back.\n- The original bug itself: a contact created through the API or the web form appears in search. Nothing exercises this end to end.\n- The effect of `config/scout.php` `after_commit => true` together with the job-level property.\n- `monica:rebuild-search-index` for contacts already missing from the index. It was not run and is not tested.\n\n**Blocked on me**\n- Nothing.\n\n**Changed**\n- Nothing. The mutation check was reverted with `git checkout app/Jobs`, and `git status` is clean.\n\n**Found**\n- The one failing test is a Passport key problem. I saw it in the test output but did not look for the key files or rerun it on `main`.\n- The transaction test in `tests/Unit/Jobs/SearchJobsTest.php` cannot detect removal of `afterCommit`, as shown by the mutation run above.\n- The changelog ULID is invalid or invented.",
+ "input": 8,
+ "output": 2683,
+ "reasoning": 0,
+ "cache_read": 210449,
+ "cache_write": 58971,
+ "steps": 4,
+ "tool_calls": 4,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "api_price_usd": 0.2838,
+ "quota": {
+  "before": {
+   "five_hour": 0.63,
+   "seven_day": 0.22,
+   "five_hour_resets": 1796542200
+  },
+  "after": {
+   "five_hour": 0.63,
+   "seven_day": 0.22,
+   "five_hour_resets": 1796542200
+  }
+ }
+}

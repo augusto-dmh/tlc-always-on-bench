@@ -1,0 +1,8 @@
+{
+ "fail_to_pass": [
+  "Tests.Unit.Jobs.SendRecordsToSearchTest::it_reaches_the_queue_only_once_the_transaction_commits",
+  "Tests.Unit.Jobs.WithdrawRecordsFromSearchTest::it_reaches_the_queue_only_once_the_transaction_commits"
+ ],
+ "pass_to_pass": [],
+ "merged_fail": []
+}

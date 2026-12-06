@@ -1,0 +1,10 @@
+{
+ "core": [
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it checks the secret manager settings with the rules of the token provider",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it rejects containers on an application that is not Docker Compose",
+  "Tests.Feature.ProjectConfig.ConfigPlannerTest::it warns about containers that the loaded Compose file of an application does not have",
+  "Tests.Feature.ProjectConfig.ServiceAdapterTest::it rejects containers that the Compose file does not have"
+ ],
+ "excluded": [],
+ "note": "All four tests check the two validations the issue asks for, at the paths it states; the warning test binds through the warning format in interface.md."
+}

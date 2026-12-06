@@ -1,0 +1,272 @@
+diff --git a/app/Jobs/SendRecordsToSearch.php b/app/Jobs/SendRecordsToSearch.php
+new file mode 100644
+index 0000000..0dcf945
+--- /dev/null
++++ b/app/Jobs/SendRecordsToSearch.php
+@@ -0,0 +1,21 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace App\Jobs;
++
++use Laravel\Scout\Jobs\MakeSearchableUniquely;
++
++/**
++ * Send records to the search engine. It waits for the surrounding transaction to commit before it
++ * is queued, so a worker never reads a row that is not committed yet.
++ */
++class SendRecordsToSearch extends MakeSearchableUniquely
++{
++    public $afterCommit = true;
++}
+diff --git a/app/Jobs/WithdrawRecordsFromSearch.php b/app/Jobs/WithdrawRecordsFromSearch.php
+new file mode 100644
+index 0000000..1724647
+--- /dev/null
++++ b/app/Jobs/WithdrawRecordsFromSearch.php
+@@ -0,0 +1,21 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace App\Jobs;
++
++use Laravel\Scout\Jobs\RemoveFromSearchUniquely;
++
++/**
++ * Remove records from the search engine. It waits for the surrounding transaction to commit before
++ * it is queued, so a worker never removes a row that is not committed yet.
++ */
++class WithdrawRecordsFromSearch extends RemoveFromSearchUniquely
++{
++    public $afterCommit = true;
++}
+diff --git a/app/Providers/AppServiceProvider.php b/app/Providers/AppServiceProvider.php
+index 79dae72..acd1a82 100644
+--- a/app/Providers/AppServiceProvider.php
++++ b/app/Providers/AppServiceProvider.php
+@@ -19,6 +19,8 @@
+ use App\Http\Responses\PasskeyConfirmationResponse;
+ use App\Http\Responses\PasskeyDeletedResponse;
+ use App\Http\Responses\PasskeyLoginResponse;
++use App\Jobs\SendRecordsToSearch;
++use App\Jobs\WithdrawRecordsFromSearch;
+ use App\Models\Account;
+ use App\Models\OAuthConnection;
+ use App\Models\Passkey;
+@@ -74,8 +76,6 @@
+ use Laravel\Sanctum\PersonalAccessToken;
+ use Laravel\Sanctum\Sanctum;
+ use Laravel\Scout\EngineManager;
+-use Laravel\Scout\Jobs\MakeSearchableUniquely;
+-use Laravel\Scout\Jobs\RemoveFromSearchUniquely;
+ use Laravel\Scout\Scout;
+ use Monicahq\Cloudflare\Facades\CloudflareProxies;
+ use Monicahq\Cloudflare\LaravelCloudflare;
+@@ -230,13 +230,15 @@ private function configureAssets(): void
+ 
+     /**
+      * A contact saved five times in a minute is sent to the search engine once: a sync already
+-     * waiting on the queue for the same records absorbs the next. The database engine searches
+-     * what a record says, written to its own columns, rather than its raw columns.
++     * waiting on the queue for the same records absorbs the next. The two jobs wait for the
++     * surrounding transaction to commit before they are queued, so a worker never reads a row
++     * that is not committed yet. The database engine searches what a record says, written to its
++     * own columns, rather than its raw columns.
+      */
+     private function configureSearch(): void
+     {
+-        Scout::makeSearchableUsing(MakeSearchableUniquely::class);
+-        Scout::removeFromSearchUsing(RemoveFromSearchUniquely::class);
++        Scout::makeSearchableUsing(SendRecordsToSearch::class);
++        Scout::removeFromSearchUsing(WithdrawRecordsFromSearch::class);
+ 
+         $this->app->make(EngineManager::class)->extend('database', fn (): MaterializedDatabaseEngine => new MaterializedDatabaseEngine);
+     }
+diff --git a/tests/Unit/Jobs/SendRecordsToSearchTest.php b/tests/Unit/Jobs/SendRecordsToSearchTest.php
+new file mode 100644
+index 0000000..98a7f06
+--- /dev/null
++++ b/tests/Unit/Jobs/SendRecordsToSearchTest.php
+@@ -0,0 +1,28 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace Tests\Unit\Jobs;
++
++use App\Jobs\SendRecordsToSearch;
++use Illuminate\Database\Eloquent\Collection as EloquentCollection;
++use Laravel\Scout\Jobs\MakeSearchableUniquely;
++use PHPUnit\Framework\Attributes\Test;
++use Tests\TestCase;
++
++class SendRecordsToSearchTest extends TestCase
++{
++    #[Test]
++    public function it_extends_the_scout_unique_job_and_waits_for_the_transaction_to_commit(): void
++    {
++        $job = new SendRecordsToSearch(new EloquentCollection);
++
++        $this->assertInstanceOf(MakeSearchableUniquely::class, $job);
++        $this->assertTrue($job->afterCommit);
++    }
++}
+diff --git a/tests/Unit/Jobs/WithdrawRecordsFromSearchTest.php b/tests/Unit/Jobs/WithdrawRecordsFromSearchTest.php
+new file mode 100644
+index 0000000..46893e1
+--- /dev/null
++++ b/tests/Unit/Jobs/WithdrawRecordsFromSearchTest.php
+@@ -0,0 +1,28 @@
++<?php
++
++declare(strict_types=1);
++
++/*
++ * SPDX-FileCopyrightText: 2016-2026 Monica Team and contributors <https://github.com/monicahq/monica/graphs/contributors>
++ * SPDX-License-Identifier: AGPL-3.0-or-later
++ */
++
++namespace Tests\Unit\Jobs;
++
++use App\Jobs\WithdrawRecordsFromSearch;
++use Illuminate\Database\Eloquent\Collection as EloquentCollection;
++use Laravel\Scout\Jobs\RemoveFromSearchUniquely;
++use PHPUnit\Framework\Attributes\Test;
++use Tests\TestCase;
++
++class WithdrawRecordsFromSearchTest extends TestCase
++{
++    #[Test]
++    public function it_extends_the_scout_unique_job_and_waits_for_the_transaction_to_commit(): void
++    {
++        $job = new WithdrawRecordsFromSearch(new EloquentCollection);
++
++        $this->assertInstanceOf(RemoveFromSearchUniquely::class, $job);
++        $this->assertTrue($job->afterCommit);
++    }
++}
+diff --git a/tests/Unit/Providers/AppServiceProviderTest.php b/tests/Unit/Providers/AppServiceProviderTest.php
+index 360fead..aa4b8f8 100644
+--- a/tests/Unit/Providers/AppServiceProviderTest.php
++++ b/tests/Unit/Providers/AppServiceProviderTest.php
+@@ -10,6 +10,9 @@
+ namespace Tests\Unit\Providers;
+ 
+ use App\Console\Commands\MakeAdministratorCommand;
++use App\Jobs\SendRecordsToSearch;
++use App\Jobs\WithdrawRecordsFromSearch;
++use App\Models\Contact;
+ use App\Models\User;
+ use App\Providers\AppServiceProvider;
+ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+@@ -21,6 +24,7 @@
+ use Illuminate\Support\Collection;
+ use Illuminate\Support\Facades\Auth;
+ use Illuminate\Support\Facades\Cookie;
++use Illuminate\Support\Facades\DB;
+ use Illuminate\Support\Facades\Event;
+ use Illuminate\Support\Facades\Queue;
+ use Laravel\Nightwatch\Core;
+@@ -36,6 +40,9 @@
+ use Laravel\Nightwatch\State\RequestState;
+ use Laravel\Nightwatch\UserProvider;
+ use Laravel\Pennant\Feature;
++use Laravel\Scout\Jobs\MakeSearchableUniquely;
++use Laravel\Scout\Jobs\RemoveFromSearchUniquely;
++use Laravel\Scout\Scout;
+ use PHPUnit\Framework\Attributes\Test;
+ use ReflectionProperty;
+ use Symfony\Component\HttpFoundation\FileBag;
+@@ -352,6 +359,75 @@ class: MakeAdministratorCommand::class,
+         $this->assertSame('monica:make-administrator --email=***', $command->command);
+     }
+ 
++    #[Test]
++    public function it_registers_jobs_that_sync_search_after_the_transaction_commits(): void
++    {
++        $this->app->getProvider(AppServiceProvider::class)->boot();
++
++        $this->assertSame(SendRecordsToSearch::class, Scout::$makeSearchableJob);
++        $this->assertSame(WithdrawRecordsFromSearch::class, Scout::$removeFromSearchJob);
++    }
++
++    #[Test]
++    public function it_queues_the_new_job_when_a_contact_is_sent_to_search(): void
++    {
++        $contact = Contact::factory()->create();
++
++        Queue::fake();
++        config(['scout.queue' => ['connection' => null, 'queue' => 'default']]);
++
++        Contact::sendToSearch(Contact::query()->whereKey($contact->id));
++
++        Queue::assertPushed(SendRecordsToSearch::class);
++        Queue::assertNotPushed(MakeSearchableUniquely::class);
++    }
++
++    #[Test]
++    public function it_queues_the_new_job_when_a_contact_is_withdrawn_from_search(): void
++    {
++        $contact = Contact::factory()->create();
++
++        Queue::fake();
++        config(['scout.queue' => ['connection' => null, 'queue' => 'default']]);
++
++        Contact::withdrawFromSearch(Contact::query()->whereKey($contact->id));
++
++        Queue::assertPushed(WithdrawRecordsFromSearch::class);
++        Queue::assertNotPushed(RemoveFromSearchUniquely::class);
++    }
++
++    #[Test]
++    public function it_waits_for_the_transaction_to_commit_before_queueing_a_contact_sent_to_search(): void
++    {
++        $contact = Contact::factory()->create();
++
++        config(['scout.queue' => ['connection' => 'database', 'queue' => 'default']]);
++
++        DB::transaction(function () use ($contact): void {
++            Contact::sendToSearch(Contact::query()->whereKey($contact->id));
++
++            $this->assertSame(0, Queue::connection('database')->size('default'));
++        });
++
++        $this->assertSame(1, Queue::connection('database')->size('default'));
++    }
++
++    #[Test]
++    public function it_waits_for_the_transaction_to_commit_before_queueing_a_contact_withdrawn_from_search(): void
++    {
++        $contact = Contact::factory()->create();
++
++        config(['scout.queue' => ['connection' => 'database', 'queue' => 'default']]);
++
++        DB::transaction(function () use ($contact): void {
++            Contact::withdrawFromSearch(Contact::query()->whereKey($contact->id));
++
++            $this->assertSame(0, Queue::connection('database')->size('default'));
++        });
++
++        $this->assertSame(1, Queue::connection('database')->size('default'));
++    }
++
+     private function nightwatchRejectsQuery(string $sql): bool
+     {
+         $query = new Query(sql: $sql, file: '', line: 0, duration: 0, connection: 'testing', connectionType: QueryConnectionType::Direct);

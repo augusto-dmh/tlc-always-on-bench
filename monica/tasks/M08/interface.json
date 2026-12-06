@@ -1,0 +1,6 @@
+{
+ "needs_interface": true,
+ "items": 2,
+ "reason": "The issue says the fix is subclasses of the Scout unique jobs but does not name them; the tests import both classes and assert them as the queued job's display name.",
+ "unsure": []
+}

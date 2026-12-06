@@ -1,0 +1,15 @@
+{
+ "task": "M08",
+ "patch_lines": 882,
+ "files_changed": 40,
+ "frontend_build_failed": false,
+ "f2p_total": 2,
+ "p2p_total": 0,
+ "f2p_passed": 2,
+ "p2p_passed": 0,
+ "ran": true,
+ "resolved": true,
+ "core_total": 2,
+ "core_passed": 2,
+ "core_resolved": true
+}

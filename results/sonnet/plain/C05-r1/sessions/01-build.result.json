@@ -1,0 +1,21 @@
+{
+ "name": "01-build",
+ "seconds": 101.2,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "The `coolify.json` plan now checks both values, and the change is committed. I ran `tests/Feature/ProjectConfig` and `SecretManagerApiTest.php`. The 4 new tests and all the others pass except one. `ConfigCoverageTest` fails on an unmapped column, `local_file_volumes.variable_fs_path`. It tests column mappings, which I didn't touch, and I didn't run it on the base commit to confirm it already failed. Running the folder also needed `php -d memory_limit=1G`, because the default 128M limit ran out of memory.\n\n**`env.<NAME>.containers`** (`ConfigPlanner.php`)\n- **Service:** each name that is not in the Compose file or template gets an error at `resources.<key>.env.<NAME>.containers`. There is one error per variable, and its message names the unknown service.\n- **Resource that is not Docker Compose:** setting `containers` is an error at the same path. This covers applications that are not Compose, and databases.\n- **Docker Compose application with a loaded file:** each unknown name is one warning in `ConfigPlan::$warnings`, with no error. The warning starts with the path and quotes only the unknown name. When the file isn't loaded yet, nothing is checked.\n- **Preview variants:** `.preview.containers` gets the same checks.\n\n**`secret_manager.settings`** (`Children/SecretManager.php`)\n- Once the named token resolves, the settings are checked against `ResourceSecretManager::settingsRules()` for that token's provider.\n- An unknown key gives one error at `\u2026settings.<key>`. A missing required key gives one error at `\u2026settings.<field>`. No other error is raised under `secret_manager` for it.\n- With your Infisical example, `secretPath` is rejected as unknown. The message says to use `project_id`, `environment` or `secret_path`.\n- A Doppler personal token has no settings, so any settings key on it is now an error. A `settings` value that isn't an object also errors.\n\nI didn't add the optional known-keys list to the JSON schema or the docs.\n\nI added a change file in `.changes/`. The new tests are in `tests/Feature/ProjectConfig/ConfigPlannerTest.php`.",
+ "input": 26,
+ "output": 7994,
+ "reasoning": 0,
+ "cache_read": 756283,
+ "cache_write": 62251,
+ "steps": 13,
+ "tool_calls": 12,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "api_price_usd": 0.4046
+}

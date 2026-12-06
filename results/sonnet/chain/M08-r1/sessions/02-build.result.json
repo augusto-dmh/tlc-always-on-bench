@@ -1,0 +1,33 @@
+{
+ "name": "02-build",
+ "seconds": 100.4,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "S1 is built and committed as `09de464` (`fix(search): queue search sync after commit (S1, criteria 1-6)`). The tracked tree is clean. The tests I ran, Pint and PHPStan on the changed files all pass. I did not run the full suite.\n\n**Blocked on me**\n- Nothing.\n\n**Changed**\n- **Jobs:** `app/Jobs/SendRecordsToSearch.php` and `app/Jobs/WithdrawRecordsFromSearch.php` extend the Scout unique jobs and set `$afterCommit = true`.\n- **Registration:** `AppServiceProvider::configureSearch()` now registers the two project jobs in place of the vendor ones.\n- **Tests:**\n  - `tests/Unit/Jobs/SendRecordsToSearchTest.php` covers four things: registration and uniqueness, queued only after commit, queued at once outside a transaction, and nothing queued on rollback.\n  - `CreateContactTest` gains two tests: a contact created in a transaction is queued for search once, and only after commit, and a rolled-back transaction queues nothing.\n- **Changelog:** one entry under area Contacts, `changelog/2026-12-06-01M9A0C7R5H3Q8W2E4T6Y1ZXKD-contact-search-sync.md`.\n- **Handoff:** `.specs/features/issue/handoffs/builder-01.md`. `.specs` is git-ignored, so it is not committed.\n\n**Found**\n- `Queue::fake()` ignores `$afterCommit`: jobs show as pushed inside the transaction. This settles plan assumption 1, so the tests use the real `database` queue and count rows in the `jobs` table.\n- No git identity was configured, so I committed with a one-off `-c user.name/user.email`. Nothing in git config was changed.\n- The changelog ULID is hand-written because the `php -r` call to generate one was denied. It is 26 characters of valid Crockford base32, and `ChangelogEntriesTest` passes.\n- Not confirmed: the full suite, and the rest of the `definition-of-done` skill (translations check, `reuse lint`). I ran only the tests of the touched files, as the standing orders allow.\n- The review stage is next. I did no card, push, PR or browser work, per the standing orders.",
+ "input": 44,
+ "output": 10306,
+ "reasoning": 0,
+ "cache_read": 1739048,
+ "cache_write": 77501,
+ "steps": 22,
+ "tool_calls": 21,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "api_price_usd": 0.5871,
+ "quota": {
+  "before": {
+   "five_hour": 0.58,
+   "seven_day": 0.21,
+   "five_hour_resets": 1796542200
+  },
+  "after": {
+   "five_hour": 0.58,
+   "seven_day": 0.21,
+   "five_hour_resets": 1796542200
+  }
+ }
+}

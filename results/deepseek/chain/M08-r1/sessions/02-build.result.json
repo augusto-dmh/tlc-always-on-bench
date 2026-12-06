@@ -1,0 +1,15 @@
+{
+ "name": "02-build",
+ "seconds": 690.0,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "Build stage complete. The single slice (S1) is committed and the tree is clean.\n\n**Changed**\n- `app/Jobs/SendRecordsToSearch.php` and `app/Jobs/WithdrawRecordsFromSearch.php`: subclasses of the Scout unique jobs with `afterCommit` set to `true`, so a dispatch inside a transaction is deferred until commit.\n- `app/Providers/AppServiceProvider.php`: `configureSearch()` now registers the two jobs via `Scout::makeSearchableUsing()` / `removeFromSearchUsing()`, dropping the direct vendor-job references.\n- Tests: two job unit tests (parent class + `afterCommit` flag) and three `AppServiceProviderTest` cases (the registration, and that `sendToSearch`/`withdrawFromSearch` push the new jobs, never the vendor ones).\n\nCommit: `0ed2885 fix(contacts): sync search after commit (S1, criteria 1-5)`.\n\n**Found**\n- The planner's handoff said the jobs would declare `public bool $afterCommit = true;`. PHP rejects a typed override of the untyped `$afterCommit` the `Queueable` trait declares, so the jobs use untyped `public $afterCommit = true;` instead. Logged in the handoff.\n- Tests of the touched files: 26 passed. Pint: clean. PHPStan on the changed files: 0 errors.\n\n**Blocked on me**\n- Nothing.\n\n**Not done (for the wrap-up, not this stage)**\n- No changelog entry: it is a user-facing fix, but an entry requires translations in all ~33 locales via Sonnet subagents, a separate workflow that belongs with the PR wrap-up.\n- No full suite, `monica:localize --check`, or `reuse lint`, per standing orders rule 3 (commit gate = touched tests + formatter).\n\nHandoff written to `.specs/features/issue/handoffs/builder-01.md`. Next is the Review phase (a fresh sub-agent, not run here).",
+ "input": 388152,
+ "output": 11009,
+ "reasoning": 29586,
+ "cache_read": 7692107,
+ "cache_write": 0,
+ "steps": 72,
+ "tool_calls": 107
+}
