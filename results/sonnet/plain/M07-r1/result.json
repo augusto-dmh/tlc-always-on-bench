@@ -1,0 +1,69 @@
+{
+ "task": "M07",
+ "variant": "plain",
+ "rep": "1",
+ "model": "claude-sonnet-5-5",
+ "runner": "claude-code 2.1.337",
+ "sessions": [
+  {
+   "name": "01-build",
+   "seconds": 1048.7,
+   "exit": 0,
+   "timed_out": false,
+   "errors": [],
+   "final_text": "One correction to my summary: the last full-suite run also listed `AccountTransferRoundTripTest` as failing, which I had not noticed.\n\nI re-ran that test file on the committed code and it passes (5 of 5). I don't know why it failed in the full run. It may be a flaky test or a side effect of other tests, and I have not found the cause. Its failure message was not captured, so I can't say what it failed on.\n\nThe other failure in that run was the API docs test, which I fixed and re-ran. The docs folder passes.\n\nThe full suite has not been re-run since those fixes. The earlier count was 9485 tests, 9433 passed, 2 failed. The Passport-key MCP failures were filtered out of the output, which is why 52 tests are unaccounted for.\n\n## Blocked on me\nNothing.\n\n## Changed\nNothing since the commit `6de7796`.\n\n## Found\n- `AccountTransferRoundTripTest` failed in one full-suite run and passes alone. I did not confirm whether my change (entity reminders in an account transfer) can cause it. I'd re-run the full suite to see whether it fails again.",
+   "input": 194,
+   "output": 57984,
+   "reasoning": 0,
+   "cache_read": 14063150,
+   "cache_write": 230521,
+   "steps": 94,
+   "tool_calls": 91,
+   "usage_source": "report",
+   "subagents": 1,
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "api_price_usd": 2.8038,
+   "quota": {
+    "before": {
+     "five_hour": 0.72,
+     "seven_day": 0.35,
+     "five_hour_resets": 1796596200.153922
+    },
+    "after": {
+     "five_hour": 0.76,
+     "seven_day": 0.35,
+     "five_hour_resets": 1796596200
+    }
+   }
+  }
+ ],
+ "input": 194,
+ "output": 57984,
+ "reasoning": 0,
+ "cache_read": 14063150,
+ "cache_write": 230521,
+ "steps": 94,
+ "tool_calls": 91,
+ "seconds": 1048.7,
+ "api_price_usd": 2.8038,
+ "timed_out": false,
+ "errors": 0,
+ "score": {
+  "task": "M07",
+  "patch_lines": 2329,
+  "files_changed": 75,
+  "frontend_build_failed": false,
+  "f2p_total": 22,
+  "p2p_total": 132,
+  "f2p_passed": 22,
+  "p2p_passed": 132,
+  "ran": true,
+  "resolved": true,
+  "core_total": 16,
+  "core_passed": 16,
+  "core_resolved": true
+ },
+ "wall_seconds": 1079.1
+}

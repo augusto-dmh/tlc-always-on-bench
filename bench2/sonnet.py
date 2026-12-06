@@ -44,8 +44,27 @@ class QuotaStop(RuntimeError):
     pass
 
 
-def gate() -> None:
+def live_quota() -> None:
+    """Read the subscription's windows from Anthropic's usage endpoint into RATE (no model call). The orchestrator
+    session shares this login, so the reading taken at the end of the last run goes stale."""
+    import datetime
+    import urllib.request
+    try:
+        oauth = json.loads((LOGIN / ".credentials.json").read_text())["claudeAiOauth"]
+        req = urllib.request.Request("https://api.anthropic.com/api/oauth/usage", headers={
+            "Authorization": "Bearer " + oauth["accessToken"], "anthropic-beta": "oauth-2025-04-20",
+            "User-Agent": "claude-code/" + CLAUDE_BIN.name, "Accept": "application/json"})
+        d = json.loads(urllib.request.urlopen(req, timeout=30).read())
+        RATE["five_hour"] = d["five_hour"]["utilization"] / 100
+        RATE["seven_day"] = d["seven_day"]["utilization"] / 100
+        RATE["five_hour_resets"] = datetime.datetime.fromisoformat(d["five_hour"]["resets_at"]).timestamp()
+    except Exception:
+        pass  # keep the last reading
+
+
+def gate(need_seconds: int = 0) -> None:
     """Before a session: wait for the five-hour reset when the window is nearly used, stop on the seven-day rule."""
+    live_quota()
     if RATE.get("seven_day", 0) >= SEVEN_DAY_STOP:
         raise QuotaStop("seven-day window at %.2f" % RATE["seven_day"])
     if RATE.get("five_hour", 0) >= FIVE_HOUR_PAUSE and RATE.get("five_hour_resets", 0) > time.time():
@@ -54,11 +73,13 @@ def gate() -> None:
     waited = 0
     while True:  # the host renews the token in normal use; wait for that instead of failing the session
         try:
-            token(0)
+            token(need_seconds)
             return
         except RuntimeError:
-            if waited >= 45 * 60:
+            if waited >= 3 * 3600:
                 raise
+            # The host renews the token when a Claude process on this login needs it; this asks without a model call.
+            lib.sh(["claude", "auth", "status"], env=dict(os.environ, CLAUDE_CONFIG_DIR=str(LOGIN)), timeout=60)
             time.sleep(60)
             waited += 60
 
@@ -69,14 +90,14 @@ def token(need_seconds: int) -> str:
     if oauth.get("subscriptionType") not in ("max", "pro"):
         raise RuntimeError("the login in %s is not a personal subscription" % LOGIN)
     left = oauth["expiresAt"] / 1000 - time.time()
-    if left < MIN_TOKEN_SECONDS:
+    if left < max(MIN_TOKEN_SECONDS, need_seconds):
         raise RuntimeError("the subscription's access token ends in %d minutes: too short for a session" % (left // 60))
     return oauth["accessToken"]
 
 
 def session(run_dir: pathlib.Path, name: str, prompt: str, timeout: int = lib.SESSION_TIMEOUT) -> dict:
     """One fresh Claude Code session on the workspace, inside the test container; the shape lib.session returns."""
-    gate()
+    gate(timeout + 300)  # the container cannot renew the token: it must outlive the session
     ws = run_dir / "ws"
     (run_dir / "sessions").mkdir(exist_ok=True)
     (run_dir / "sessions" / f"{name}.prompt.md").write_text(prompt)
@@ -176,7 +197,7 @@ def run_cell(task_id: str, variant: str, rep: str, keep: bool = False) -> dict:
     if (run_dir / "result.json").exists():
         print("skip", run_dir)
         return json.loads((run_dir / "result.json").read_text())
-    token(0)
+    gate(0)
     lib.session = session
     import variants
     run_dir.mkdir(parents=True, exist_ok=True)

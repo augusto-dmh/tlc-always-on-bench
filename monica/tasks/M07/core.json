@@ -1,0 +1,47 @@
+{
+ "core": [
+  "Tests.Feature.Controllers.Api.EntityControllerTest::it_refuses_a_reminder_on_a_field_that_is_not_a_date",
+  "Tests.Feature.Controllers.Api.EntityControllerTest::it_sets_keeps_and_takes_away_the_reminder_of_a_date",
+  "Tests.Feature.Controllers.Api.VaultReminderControllerTest::it_lists_every_reminder_of_the_vault_whatever_its_date",
+  "Tests.Feature.Controllers.Api.VaultReminderControllerTest::it_lists_the_reminders_about_a_record_and_names_the_record",
+  "Tests.Feature.Controllers.Api.VaultReminderOccurrenceControllerTest::it_lists_the_dates_of_the_vault",
+  "Tests.Feature.Controllers.Api.VaultReminderOccurrenceControllerTest::it_names_the_record_a_date_is_about",
+  "Tests.Feature.Controllers.App.Vaults.EntityControllerTest::it_refuses_a_reminder_on_a_date_left_empty",
+  "Tests.Feature.Controllers.App.Vaults.EntityControllerTest::it_saves_the_reminder_a_date_of_the_record_asks_for",
+  "Tests.Feature.Controllers.App.Vaults.ReminderControllerTest::it_shows_a_reminder_about_a_record_and_returns_to_the_record_once_deleted",
+  "Tests.Unit.Actions.CreateEntityTest::it_creates_the_record_with_the_reminder_asked_for_on_a_date",
+  "Tests.Unit.Actions.UpdateEntityTest::it_keeps_the_reminder_of_a_date_it_is_told_to_keep",
+  "Tests.Unit.Actions.UpdateEntityTest::it_sets_changes_and_removes_the_reminder_of_a_date",
+  "Tests.Unit.ViewModels.Vaults.EntityFormViewModelTest::it_offers_a_reminder_on_each_date_and_reads_back_the_one_saved",
+  "Tests.Unit.ViewModels.Vaults.EntityViewModelTest::it_marks_a_date_that_carries_a_reminder",
+  "Tests.Unit.ViewModels.Vaults.ReminderRowTest::it_names_and_links_the_record_a_reminder_is_about",
+  "Tests.Unit.ViewModels.Vaults.ReminderViewModelTest::it_names_the_record_the_reminder_is_about_and_sends_its_date_to_the_record_form"
+ ],
+ "excluded": [
+  {
+   "test": "Tests.Feature.Views.Components.FieldReminderTest::it_asks_how_often_at_what_hour_in_which_zone_and_what_it_will_say",
+   "reason": "rename-only"
+  },
+  {
+   "test": "Tests.Feature.Views.Components.FieldReminderTest::it_asks_the_question_with_a_box_that_says_what_it_opens",
+   "reason": "rename-only"
+  },
+  {
+   "test": "Tests.Feature.Views.Components.FieldReminderTest::it_hands_the_panel_to_the_registered_component_rather_than_writing_it_in_an_attribute",
+   "reason": "rename-only"
+  },
+  {
+   "test": "Tests.Feature.Views.Components.FieldReminderTest::it_offers_the_wording_the_field_and_the_record_already_say",
+   "reason": "rename-only"
+  },
+  {
+   "test": "Tests.Feature.Views.Components.FieldReminderTest::it_reads_a_saved_rule_back_into_every_control",
+   "reason": "rename-only"
+  },
+  {
+   "test": "Tests.Feature.Views.Components.FieldReminderTest::it_warns_before_a_save_takes_a_reminder_away",
+   "reason": "rename-only"
+  }
+ ],
+ "note": "Core keeps every test of reminders on entity dates; the six FieldReminderTest tests fail at base only because of the class rename."
+}

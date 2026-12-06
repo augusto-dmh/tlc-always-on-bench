@@ -1,0 +1,8 @@
+{
+ "needs_interface": true,
+ "items": 13,
+ "reason": "Tests instantiate a renamed class (`FieldReminderBlock` with `record:`), pass new constructor arguments, call a new relation and a new view-model method, and read new array keys and JSON attributes the issue does not name.",
+ "unsure": [
+  "Whether the web date panel's `repeat` value is split in the controller or in a form request is left to the implementer; only the posted field names are asserted."
+ ]
+}

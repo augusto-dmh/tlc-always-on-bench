@@ -1,0 +1,83 @@
+{
+ "core": [
+  "Tests.Feature.ComposeEnvironmentScopeTest::it copies the scope to the preview variable of an application",
+  "Tests.Feature.ComposeEnvironmentScopeTest::it gives each Compose service the unscoped variables and the variables scoped to it",
+  "Tests.Feature.ComposeEnvironmentScopeTest::it lists the Compose services that a variable can be limited to",
+  "Tests.Feature.ComposeEnvironmentScopeTest::it saves an empty scope as all services"
+ ],
+ "excluded": [
+  {
+   "test": "Tests.Feature.Api.EnvironmentVariableUpdateApiTest::`compose_services on application and service env APIs` → application endpoints reject a scope on an application that is not Docker Compose",
+   "reason": "outside-issue"
+  },
+  {
+   "test": "Tests.Feature.Api.EnvironmentVariableUpdateApiTest::`compose_services on application and service env APIs` → application endpoints reject unknown Compose service names with data set \"dataset \"bulk\"\"",
+   "reason": "outside-issue"
+  },
+  {
+   "test": "Tests.Feature.Api.EnvironmentVariableUpdateApiTest::`compose_services on application and service env APIs` → application endpoints reject unknown Compose service names with data set \"dataset \"create\"\"",
+   "reason": "outside-issue"
+  },
+  {
+   "test": "Tests.Feature.Api.EnvironmentVariableUpdateApiTest::`compose_services on application and service env APIs` → application endpoints reject unknown Compose service names with data set \"dataset \"update\"\"",
+   "reason": "outside-issue"
+  },
+  {
+   "test": "Tests.Feature.Api.EnvironmentVariableUpdateApiTest::`compose_services on application and service env APIs` → application endpoints set, keep, and clear the Compose service scope",
+   "reason": "outside-issue"
+  },
+  {
+   "test": "Tests.Feature.Api.EnvironmentVariableUpdateApiTest::`compose_services on application and service env APIs` → service endpoints set, reject, and clear the Compose service scope",
+   "reason": "outside-issue"
+  },
+  {
+   "test": "Tests.Feature.ComposeEnvironmentScopeTest::it names the env file of a Compose service without leaving the work directory",
+   "reason": "literal-formatting"
+  },
+  {
+   "test": "Tests.Feature.EnvironmentVariableComposeScopeUiTest::it needs at least one container when not all containers get the variable",
+   "reason": "outside-issue"
+  },
+  {
+   "test": "Tests.Feature.EnvironmentVariableComposeScopeUiTest::it quotes the container name in the checkbox value",
+   "reason": "literal-formatting"
+  },
+  {
+   "test": "Tests.Feature.EnvironmentVariableComposeScopeUiTest::it rejects a container that is not in the Compose file",
+   "reason": "outside-issue"
+  },
+  {
+   "test": "Tests.Feature.EnvironmentVariableComposeScopeUiTest::it rejects an unknown container in the developer view and changes nothing",
+   "reason": "outside-issue"
+  },
+  {
+   "test": "Tests.Feature.EnvironmentVariableComposeScopeUiTest::it round trips the containers flag in the developer view",
+   "reason": "outside-issue"
+  },
+  {
+   "test": "Tests.Feature.EnvironmentVariableComposeScopeUiTest::it saves the containers of a Compose application variable",
+   "reason": "outside-issue"
+  },
+  {
+   "test": "Tests.Feature.EnvironmentVariableComposeScopeUiTest::it shows the containers of a scoped variable in the variable list",
+   "reason": "literal-formatting"
+  },
+  {
+   "test": "Tests.Feature.EnvironmentVariableComposeScopeUiTest::it warns about saved containers that left the Compose file and keeps them on save",
+   "reason": "outside-issue"
+  },
+  {
+   "test": "Tests.Unit.ComposeServiceEnvironmentScopeTest::it gives each Compose service its own env file and only the scoped build arguments of that service",
+   "reason": "private-internals"
+  },
+  {
+   "test": "Tests.Unit.ComposeServiceEnvironmentScopeTest::it matches the scopes of a preview deployment to the service names of the Compose file",
+   "reason": "private-internals"
+  },
+  {
+   "test": "Tests.Unit.ServerTransfer.ServerTransferExporterImporterTest::transfer keeps maintenance mode, the server error page and swarm cluster, environment variable flags and Compose service scope, the Coolify default variables switch, and the production values in previews switch and copies",
+   "reason": "outside-issue"
+  }
+ ],
+ "note": "Core is the scope model and the per-service variable selection through the listed helpers; the API, the UI, the developer view and server transfer are surfaces the issue does not ask for, and the job tests call a private method by reflection."
+}

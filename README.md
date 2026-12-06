@@ -38,6 +38,24 @@ Cada pasta em `monica/tasks/` e `coolify/tasks/` tem o commit de partida e o de 
 seção de interface entregue ao agente (`interface.md`) e o subconjunto central de testes (`core.json`). Os testes
 esperados de cada tarefa estão em `bench2/verify/<id>/expected.json`.
 
+## Rodada 2: tarefas maiores (só sessão simples, Sonnet 5.5)
+
+Duas correções maiores dos mesmos projetos, rodadas primeiro só com a sessão simples. A regra (`bench2/sonnet_round2.py`):
+personas e cadeia só rodam na tarefa em que a sessão simples errar algum teste escondido. Ela não errou nenhum, então a
+rodada parou em uma execução por tarefa. **Não há comparação entre os jeitos nesse tamanho.**
+
+| Id | PR | Correção real | Testes escondidos | Testes antigos | Tempo | Preço de tabela |
+|---|---|---|---|---|---|---|
+| M07 | [monica 8126](https://github.com/monicahq/monica/pull/8126) | 38 arquivos, 814 linhas | 22 de 22 | 132 de 132 | 18 min | US$ 2,80 |
+| C03 | [coolify 12585](https://github.com/coollabsio/coolify/pull/12585) | 25 arquivos, 614 linhas | 22 de 22 | 124 de 124 | 13 min | US$ 1,81 |
+
+Resultados em `results/sonnet/plain/M07-r1` e `C03-r1`.
+
+Para uma tarefa ainda maior, com comparação entre jeitos, veja o benchmark de Stripe do Tech Leads Club:
+[RESULTS.md](https://github.com/tech-leads-club/fakeflix/blob/bench-results/.bench/stripe-trial/RESULTS.md) e
+[RESULTS-composer-2.5.md](https://github.com/tech-leads-club/fakeflix/blob/bench-results/.bench/stripe-trial/RESULTS-composer-2.5.md).
+Essa tarefa não foi rodada aqui.
+
 ## Como uma execução funciona
 
 1. O repositório é copiado no commit anterior ao PR, com o histórico do git zerado e as dependências instaladas
