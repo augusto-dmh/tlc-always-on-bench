@@ -62,7 +62,8 @@ Tabelas completas em [`results/tables-round3.md`](results/tables-round3.md). Res
 `results/stripe/`.
 
 **Haiku 5.5 em M07 e C03** (`bench2/haiku_round.py`, `bench2/haiku_bots.py`): as mesmas tarefas da rodada 2 num modelo
-menor. Em M07 a sessão simples passou em tudo. Em C03 nenhum jeito resolveu de forma estável.
+menor. Em M07 a sessão simples passou em tudo. Em C03, com duas execuções de cada jeito, a sessão simples e as personas resolveram uma
+vez cada, e a cadeia e os bots não resolveram nenhuma.
 
 **Tarefa de Stripe** (`bench2/stripe.py`, `bench2/stripe_bots.py`): o PRD de trial do benchmark do
 [tech-leads-club/fakeflix](https://github.com/tech-leads-club/fakeflix) (`.bench/stripe-trial`), a partir do commit
@@ -96,7 +97,6 @@ Limites desta rodada, além dos gerais:
   rodados de novo numa árvore limpa (`bench2/regate.py`), e o julgamento foi refeito sem os 2.727 arquivos de
   `.cache/node-gyp` que vieram do computador dos bots (`bench2/rejudge_bots.py`).
 - Na segunda execução de personas no Haiku, a sessão de QA bateu no limite de 75 minutos.
-- A segunda execução da cadeia no Haiku (C03) não terminou: o computador foi suspenso.
 
 ## Como uma execução funciona
 
