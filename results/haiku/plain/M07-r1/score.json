@@ -1,0 +1,15 @@
+{
+ "task": "M07",
+ "patch_lines": 2663,
+ "files_changed": 78,
+ "frontend_build_failed": false,
+ "f2p_total": 22,
+ "p2p_total": 132,
+ "f2p_passed": 22,
+ "p2p_passed": 132,
+ "ran": true,
+ "resolved": true,
+ "core_total": 16,
+ "core_passed": 16,
+ "core_resolved": true
+}

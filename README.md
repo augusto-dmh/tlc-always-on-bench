@@ -56,6 +56,48 @@ Para uma tarefa ainda maior, com comparação entre jeitos, veja o benchmark de 
 [RESULTS-composer-2.5.md](https://github.com/tech-leads-club/fakeflix/blob/bench-results/.bench/stripe-trial/RESULTS-composer-2.5.md).
 Essa tarefa não foi rodada aqui.
 
+## Rodada 3: Haiku, a tarefa de Stripe do Tech Leads Club e bots no Claude
+
+Tabelas completas em [`results/tables-round3.md`](results/tables-round3.md). Resultados em `results/haiku/` e
+`results/stripe/`.
+
+**Haiku 5.5 em M07 e C03** (`bench2/haiku_round.py`, `bench2/haiku_bots.py`): as mesmas tarefas da rodada 2 num modelo
+menor. Em M07 a sessão simples passou em tudo. Em C03 nenhum jeito resolveu de forma estável.
+
+**Tarefa de Stripe** (`bench2/stripe.py`, `bench2/stripe_bots.py`): o PRD de trial do benchmark do
+[tech-leads-club/fakeflix](https://github.com/tech-leads-club/fakeflix) (`.bench/stripe-trial`), a partir do commit
+`62f007ae`, em Sonnet 5.5, três execuções de cada jeito. A nota é: os cinco gates do repositório (migrations, build,
+lint, unit, e2e) rodados no contêiner, mais a lista congelada de 64 checagens do próprio benchmark (33 de implementação,
+31 de teste), cada uma julgada por três sessões novas de Sonnet que não sabem qual jeito escreveu o código; vale a
+maioria. Calibração do juiz: a implementação de referência do repositório recebeu 63 de 64, só o primeiro dos três PRs
+dela recebeu 31, e o repositório intocado recebeu 0.
+
+| Jeito | Checagens em cada execução (de 64) | Soma (de 192) | Preço de tabela, 3 execuções | Minutos de sessão, 3 execuções |
+|---|---|---|---|---|
+| plain | 62, 61, 61 | 184 | US$ 4,09 | 60 |
+| chain | 64, 63, 62 | 189 | US$ 11,08 | 101 |
+| persona | 60, 57, 61 | 178 | US$ 8,78 | 111 |
+| openbot-role | 60, 60, 62 | 182 | US$ 13,71 | 60 |
+
+Os cinco gates passaram nas doze execuções.
+
+**Bots no Claude:** o OpenBot entra na assinatura do Claude com um token de `claude setup-token` e roda os bots pelo
+motor `agent-claude-sdk`, construído do código do OpenBot com uma linha de log a mais por consulta ao modelo
+(`scripts/openbot/claude-engine-usage-log.patch`), que é de onde sai o custo dos bots.
+
+Limites desta rodada, além dos gerais:
+
+- A nota da tarefa de Stripe é dada por um modelo. As diferenças entre os jeitos são de poucas checagens.
+- As dependências não estavam instaladas no ponto de partida da tarefa de Stripe (o passo de instalação rodou fora da
+  pasta), embora o pedido dissesse que estavam. Valeu igual para todos os jeitos; cada execução instalou por conta própria.
+- Os bots receberam o PRD como arquivo (`REQUEST.md`), porque o OpenBot limita a mensagem a 16 mil caracteres, e rodaram
+  num computador com Node 24 e Postgres 16 (as sessões, Node 22 e Postgres 15).
+- Dois consertos de pontuação nas execuções dos bots, com o resultado anterior guardado no `score.json`: os gates foram
+  rodados de novo numa árvore limpa (`bench2/regate.py`), e o julgamento foi refeito sem os 2.727 arquivos de
+  `.cache/node-gyp` que vieram do computador dos bots (`bench2/rejudge_bots.py`).
+- Na segunda execução de personas no Haiku, a sessão de QA bateu no limite de 75 minutos.
+- A segunda execução da cadeia no Haiku (C03) não terminou: o computador foi suspenso.
+
 ## Como uma execução funciona
 
 1. O repositório é copiado no commit anterior ao PR, com o histórico do git zerado e as dependências instaladas

@@ -1,0 +1,33 @@
+{
+ "name": "02-reviewer",
+ "seconds": 57.8,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "r subscription (the colleague noted this).\n   - Fix: look up or search by `metadata.fakeflixUserId` before creating, or key only on stable inputs. Persist `stripeCustomerId` per user.\n\n7. **Medium.** `identity-user.client.ts` and `billing.module.ts`: billing calls identity over HTTP and GraphQL with the user's bearer token, even inside the monolith.\n   - This breaks the repo's own rule that modules talk through facades and public API (\"Explicit communication\", \"State isolation\"). It also couples billing to identity's GraphQL schema, to the `localhost:3000` default, and to a new required env var.\n   - Use an identity facade or public-api interface. Failing that, justify the choice in docs.\n   - A related smell: `AuthGuard` now puts the raw access token into CLS for every module.\n\n8. **Medium.** `config.ts`, env files: `BILLING_STRIPE_API_KEY`, `BILLING_STRIPE_WEBHOOK_SECRET` and `BILLING_IDENTITY_API_URL` are now required by the zod schema for every app that loads billing config.\n   - I found no other config artifacts updated: no `.env.example`, CI or deploy docs. Fake secrets are committed in `.env.local`, which is acceptable only if that file is already tracked for test values.\n   - Update the docs and CI, and make sure the monolith still boots without Stripe configured, or fails with a clear message.\n\n9. **Medium.** `stripe-webhook.service.ts`: events are published after the transaction commits.\n   - If emitting throws, the handler returns 5xx. The ledger row is already committed, so the retry is skipped and the event is lost.\n   - Emit inside a try/catch with logging, or use an outbox. `process` is also a private `@Transactional` method called via `this`. It works here, but add a test or comment on that.\n\n10. **Medium.** Trial length and plan eligibility are not checked.\n    - `trialDays` is client-chosen (1\u201330) and ignores `Plan.trialPeriod`.\n    - Any plan matched by `stripePriceId` can be trialled. I found no check that the plan is active or sellable.\n    - Fix: derive the trial length from the plan, or cap it by the plan.\n\n11. **Low.** `stripe-subscription.mapper.ts`: `Object.assign` of the mapped state overwrites `endDate` with null and ignores `autoRenew`.\n    - It also bypasses the state machine on purpose, so an unexpected transition such as `Cancelled` to `Active` from a stale or odd event is applied silently. Log disallowed transitions at least.\n\n12. **Low.** `subscription.controller.ts`: `console.error` is used in `startTrial` instead of the Logger.\n    - The catch-all `HttpException` rethrow is fine.\n    - `toResponse(subscription: unknown)` loses typing.\n\n13. **Low.** The migration down path fails if any `Paused` rows exist, and it is formatted differently from the codebase (generated, so acceptable).\n\n14. **Low.** `StripeClient.constructWebhookEvent` hand-rolls signature verification.\n    - It looks correct: it uses constant-time comparison, a timestamp tolerance and a length check. The official `stripe` SDK would remove the maintenance and version-drift risk (see finding 2). The no-SDK choice should be justified in docs.\n\n15. **Low.** Test gaps.\n    - There are no unit specs for `StripeWebhookService`, `SubscriptionTrialService` or `SubscriptionStripeSyncService`.\n    - E2e is missing these cases: the stale-after-local-cancel race (finding 1), concurrent trial requests, a malformed webhook payload, an unknown Stripe status, a paused user resuming to `Active`, and the `processTrialExpiry` interaction.\n    - A test that a 409 for an existing local-only subscription works would help.\n\n16. **Open items to track.** `Plan.stripePriceId` is empty for all plans, so the feature cannot work until real price ids are set. Add a seed or migration step, or a runbook. The unauthenticated, unbound `GET /subscription/user/:userId` should be fixed or removed soon. Billing now exposes more data on it.\n\nI did not run the build or tests. This review is from the diff plus a read of `subscription.service.ts`.\n\n**CHANGES REQUESTED**",
+ "input": 4,
+ "output": 6950,
+ "reasoning": 0,
+ "cache_read": 78537,
+ "cache_write": 56774,
+ "steps": 2,
+ "tool_calls": 1,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "api_price_usd": 0.3045,
+ "quota": {
+  "before": {
+   "five_hour": 0.33,
+   "seven_day": 0.48,
+   "five_hour_resets": 1796632200.606901
+  },
+  "after": {
+   "five_hour": 0.33,
+   "seven_day": 0.48,
+   "five_hour_resets": 1796632200
+  }
+ }
+}

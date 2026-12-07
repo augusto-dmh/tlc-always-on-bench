@@ -15,7 +15,7 @@ import time
 import lib
 import sonnet
 
-sonnet.SEVEN_DAY_STOP = 0.50
+sonnet.SEVEN_DAY_STOP = 0.60
 
 
 class Stop(Exception):

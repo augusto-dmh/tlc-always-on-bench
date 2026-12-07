@@ -1,0 +1,33 @@
+{
+ "name": "03-qa",
+ "seconds": 216.3,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": " in the database. I dropped them before the final run, so the passing run above used a clean migration. I changed no repository files, and the working tree is clean.\n\n### Defects\n\n**DEF-1 (high): billing migration cannot run, so the documented setup breaks.**\n1. Start with an empty database and run `yarn db:migrate:all`, or `npx nx db:migrate billing`.\n2. Expected: all billing migrations apply.\n3. Actual: ts-node type-checks the datasource and fails, so no billing migration is applied:\n   ```\n   package/billing/stripe/stripe.client.ts(38,22): error TS2344: Type 'StripeCustomer' does not satisfy the constraint 'Record<string, unknown>'.\n   (also lines 54 and 87, for 'StripeSubscription')\n   ```\n   - **Cause:** `StripeClient.post<T extends Record<string, unknown>>` is called with the interfaces `StripeCustomer` and `StripeSubscription`, which have no index signature.\n   - **Effect:** every billing e2e suite fails with `relation \"Plan\" does not exist` until the migration is applied some other way. The \"tests pass\" claim only holds if the database was migrated some other way.\n   - **Why it went unnoticed:** the Jest transform and webpack don't type-check, and lint doesn't catch it.\n   - **Fix:** loosen the generic constraint, for example `T extends object`.\n\n### Scenarios checked (all passed once migrated)\n\n- **Start trial:**\n  - Default 14 days and a custom 30 days.\n  - No payment method is sent, and `missing_payment_method: pause` is set.\n  - Access is granted immediately.\n  - Validation rejects `trialDays` of 0, 31, 1.5 and \"abc\", and a missing `priceId`. Unauthenticated requests get 401.\n  - An unknown price gives 404, and a Stripe 400 gives 400 with Stripe's message.\n- **Duplicates and retries:**\n  - A second trial returns 409 with the existing subscription, including for a different plan or a cancelled subscription.\n  - A Stripe 500 gives 503 and leaves nothing behind. The retry succeeds and reuses the same idempotency key.\n  - An identity outage gives 503 without calling Stripe.\n- **`GET /subscription/me`:** covers no subscription, trialing, and paused (no access). Unauthenticated requests get 401.\n- **Cancellation:**\n  - Cancel now and schedule-cancel both call Stripe and keep access until period end.\n  - Another user's subscription returns 404.\n  - A Stripe outage gives 503 and leaves local state unchanged.\n  - Cancelling an already-cancelled subscription gives 400.\n- **Webhooks:**\n  - Signature checks reject a missing, malformed, wrong-secret, tampered, or stale (replay) signature.\n  - Status syncing treats Stripe as the source of truth: pause, delete, resume, and a stale payload all behave correctly.\n  - Scheduled-cancel sync emits no status event.\n  - The trial-ending event carries the right payload.\n  - A redelivered event is processed once.\n  - A Stripe outage gives 5xx and leaves the event unrecorded, so the retry works.\n  - An unknown local subscription gives 5xx, except for the `created` event.\n  - Unhandled event types and foreign subscriptions are acknowledged.\n- **Regression:** the existing billing, usage, invoice, credit and other e2e suites pass.\n\n### Not covered by any test (I did not exercise these)\n\n- No real Stripe account, and no check that Stripe's actual API shapes match the mocks.\n- Concurrent trial starts racing on the partial unique index.\n- The state-machine `Paused` transitions have no dedicated unit tests.\n- `processTrialExpiry` rejecting Stripe-backed subscriptions.\n- The webhook with a missing or empty secret configured (always rejected).\n- Stripe replying 401, 403, 409 or 429, which the client maps to 503.\n- Cancel on a `Paused` subscription via `DELETE`.\n- A booted app (`nx start`), which has a known issue. The `rawBody: true` setting in `app/billing-api/main.ts` is untested outside the Nest testing module.\n- Short trials of 3 days or less, where `TrialEnding` fires immediately.\n- Seeded `stripePriceId` values (QA-04 is still open, as the colleague noted).\n- Webhook rate limiting.\n\n**FAILED**",
+ "input": 34,
+ "output": 8147,
+ "reasoning": 0,
+ "cache_read": 1336059,
+ "cache_write": 83572,
+ "steps": 17,
+ "tool_calls": 17,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "api_price_usd": 0.5494,
+ "quota": {
+  "before": {
+   "five_hour": 0.68,
+   "seven_day": 0.51,
+   "five_hour_resets": 1796632200.205626
+  },
+  "after": {
+   "five_hour": 0.68,
+   "seven_day": 0.51,
+   "five_hour_resets": 1796632200
+  }
+ }
+}

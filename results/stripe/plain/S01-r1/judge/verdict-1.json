@@ -1,0 +1,322 @@
+{
+ "P0-START-AC1/I1": {
+  "id": "P0-START-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC1/I2": {
+  "id": "P0-START-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC1/I3": {
+  "id": "P0-START-AC1/I3",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC1/I4": {
+  "id": "P0-START-AC1/I4",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC1/T1": {
+  "id": "P0-START-AC1/T1",
+  "verdict": "MET",
+  "evidence": "subscription-trial.e2e-spec.ts:73 nock matcher requires payment_method undefined (e2e level)"
+ },
+ "P0-START-AC1/T2": {
+  "id": "P0-START-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC1/T3": {
+  "id": "P0-START-AC1/T3",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC2/I1": {
+  "id": "P0-START-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC2/I2": {
+  "id": "P0-START-AC2/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC2/T1": {
+  "id": "P0-START-AC2/T1",
+  "verdict": "MET",
+  "evidence": "e2e nock requires trial_period_days=14 when omitted (subscription-trial.e2e-spec.ts:69)"
+ },
+ "P0-START-AC2/T2": {
+  "id": "P0-START-AC2/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC2/T3": {
+  "id": "P0-START-AC2/T3",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC3/I1": {
+  "id": "P0-START-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC3/I2": {
+  "id": "P0-START-AC3/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC3/T1": {
+  "id": "P0-START-AC3/T1",
+  "verdict": "MET",
+  "evidence": "e2e 409 per-user test at subscription-trial.e2e-spec.ts:176 (stronger level)"
+ },
+ "P0-START-AC3/T2": {
+  "id": "P0-START-AC3/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC3/T3": {
+  "id": "P0-START-AC3/T3",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC4/I1": {
+  "id": "P0-START-AC4/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC4/T1": {
+  "id": "P0-START-AC4/T1",
+  "verdict": "MET",
+  "evidence": "e2e asserts isActive true at subscription-trial.e2e-spec.ts:136"
+ },
+ "P0-START-AC4/T2": {
+  "id": "P0-START-AC4/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC5/I1": {
+  "id": "P0-START-AC5/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC5/I2": {
+  "id": "P0-START-AC5/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-START-AC5/T1": {
+  "id": "P0-START-AC5/T1",
+  "verdict": "MET",
+  "evidence": "e2e asserts 503 on Stripe/Identity failure at subscription-trial.e2e-spec.ts:214,232"
+ },
+ "P0-START-AC5/T2": {
+  "id": "P0-START-AC5/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-STATUS-AC1/I1": {
+  "id": "P0-STATUS-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-STATUS-AC1/I2": {
+  "id": "P0-STATUS-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-STATUS-AC1/T1": {
+  "id": "P0-STATUS-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-STATUS-AC1/T2": {
+  "id": "P0-STATUS-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-STATUS-AC2/I1": {
+  "id": "P0-STATUS-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-STATUS-AC2/I2": {
+  "id": "P0-STATUS-AC2/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-STATUS-AC2/T1": {
+  "id": "P0-STATUS-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-STATUS-AC3/I1": {
+  "id": "P0-STATUS-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-STATUS-AC3/T1": {
+  "id": "P0-STATUS-AC3/T1",
+  "verdict": "UNMET",
+  "evidence": "e2e only asserts 404 status (subscription-trial.e2e-spec.ts:265), not the clear message body"
+ },
+ "P0-CANCEL-AC1/I1": {
+  "id": "P0-CANCEL-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-CANCEL-AC1/I2": {
+  "id": "P0-CANCEL-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-CANCEL-AC1/T1": {
+  "id": "P0-CANCEL-AC1/T1",
+  "verdict": "MET",
+  "evidence": "e2e nock isDone asserts Stripe DELETE invoked at subscription-trial.e2e-spec.ts:302"
+ },
+ "P0-CANCEL-AC1/T2": {
+  "id": "P0-CANCEL-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-CANCEL-AC2/I1": {
+  "id": "P0-CANCEL-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-CANCEL-AC2/I2": {
+  "id": "P0-CANCEL-AC2/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-CANCEL-AC2/I3": {
+  "id": "P0-CANCEL-AC2/I3",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-CANCEL-AC2/T1": {
+  "id": "P0-CANCEL-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-CANCEL-AC2/T2": {
+  "id": "P0-CANCEL-AC2/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-CANCEL-AC3/I1": {
+  "id": "P0-CANCEL-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-CANCEL-AC3/I2": {
+  "id": "P0-CANCEL-AC3/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-CANCEL-AC3/T1": {
+  "id": "P0-CANCEL-AC3/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-CANCEL-AC4/I1": {
+  "id": "P0-CANCEL-AC4/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P0-CANCEL-AC4/T1": {
+  "id": "P0-CANCEL-AC4/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P1-WARN-AC1/I1": {
+  "id": "P1-WARN-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P1-WARN-AC1/I2": {
+  "id": "P1-WARN-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P1-WARN-AC1/I3": {
+  "id": "P1-WARN-AC1/I3",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P1-WARN-AC1/T1": {
+  "id": "P1-WARN-AC1/T1",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.e2e-spec.ts:179 trial_will_end emits trigger (e2e)"
+ },
+ "P1-WARN-AC1/T2": {
+  "id": "P1-WARN-AC1/T2",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.e2e-spec.ts:188 payload userId asserted"
+ },
+ "P1-WARN-AC1/T3": {
+  "id": "P1-WARN-AC1/T3",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.e2e-spec.ts:188 payload trialEndsAt asserted"
+ },
+ "P1-WARN-AC2/I1": {
+  "id": "P1-WARN-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P1-WARN-AC2/T1": {
+  "id": "P1-WARN-AC2/T1",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.e2e-spec.ts:132 status-changed event asserted"
+ },
+ "P1-WARN-AC3/I1": {
+  "id": "P1-WARN-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P1-WARN-AC3/T1": {
+  "id": "P1-WARN-AC3/T1",
+  "verdict": "UNMET",
+  "evidence": "no test asserts non-blocking/recorded behaviour without a notification channel"
+ },
+ "P1-ENDBEHAVIOR-AC1/I1": {
+  "id": "P1-ENDBEHAVIOR-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P1-ENDBEHAVIOR-AC1/I2": {
+  "id": "P1-ENDBEHAVIOR-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P1-ENDBEHAVIOR-AC1/T1": {
+  "id": "P1-ENDBEHAVIOR-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P1-ENDBEHAVIOR-AC2/I1": {
+  "id": "P1-ENDBEHAVIOR-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P1-ENDBEHAVIOR-AC2/I2": {
+  "id": "P1-ENDBEHAVIOR-AC2/I2",
+  "verdict": "UNMET",
+  "evidence": "no code or setting explicitly guarantees no charge/open invoices on pause; only implied by Stripe pause"
+ },
+ "P1-ENDBEHAVIOR-AC2/T1": {
+  "id": "P1-ENDBEHAVIOR-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implemented in stripe/*, subscription-trial/sync services and controller; covered by billing e2e specs"
+ },
+ "P1-ENDBEHAVIOR-AC2/T2": {
+  "id": "P1-ENDBEHAVIOR-AC2/T2",
+  "verdict": "UNMET",
+  "evidence": "no test asserts no charge/invoice on pause"
+ }
+}

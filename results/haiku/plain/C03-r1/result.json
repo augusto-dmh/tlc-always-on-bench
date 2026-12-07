@@ -1,0 +1,69 @@
+{
+ "task": "C03",
+ "variant": "plain",
+ "rep": "1",
+ "model": "claude-haiku-5-5",
+ "runner": "claude-code 2.1.337",
+ "sessions": [
+  {
+   "name": "01-build",
+   "seconds": 1629.0,
+   "exit": 0,
+   "timed_out": false,
+   "errors": [],
+   "final_text": "Compose services now get their own env file, and an environment variable can be limited to some of them with `compose_services`. The work is committed on `feat/compose-service-environment-scope` as `b3be103`, not on `main`.\n\n**What changed**\n\n- Each Compose service's `env_file` is its own `.coolify.<name>.env`. The shared `.env` is still used for `${VAR}` interpolation.\n- Variables without a limit still reach every service, so existing resources behave as before.\n- Scoped build-time variables are passed as build args only to the services in their scope, and they are removed from the command-line build args.\n- API: `compose_services` on the application and service env routes. A rejected bulk request saves nothing.\n- Livewire: the Containers section in the edit form, a row badge, and quoted checkbox values.\n- Developer view: `containers=<name>,<name>` on a `# coolify:` line. A directive without it clears the scope.\n- Server transfer export and import carry `compose_services`.\n- Change files: one `added` and one `security` entry.\n\n**Tests**\n\n- 153 related tests pass, including the new helper, API, deployment-job, and Livewire tests.\n- The broader run covered about 190 files: 3127 passed and 6 failed.\n- All six failures also fail on the clean baseline, so they predate this change:\n  - `ContentFilesBeforeComposeUpTest` and `RedisUsernameEnvironmentVariableTest`\n  - two Nixpacks and Railpack unit tests with Mockery expectation errors\n  - two `ServerTransferCoverageTest` cases, caused by `LocalPersistentVolume.is_external`, which the transfer does not export or list\n\n**Limitations**\n\n- Raw Compose mode does not set `env_file`, so a limit on a raw Compose resource is not enforced. The UI does not warn about this.\n- The remote file writes and a real `docker compose` run were not exercised. Only the PHP logic around them was tested.\n- I did not regenerate `openapi.json` or `openapi.yaml`. The field is in the model's schema attribute.\n- Git had no author identity configured, so I committed with the identity `Claude <noreply@anthropic.com>` passed inline. I didn't change any git config.",
+   "input": 206,
+   "output": 117644,
+   "reasoning": 0,
+   "cache_read": 18181260,
+   "cache_write": 250424,
+   "steps": 101,
+   "tool_calls": 104,
+   "usage_source": "report",
+   "subagents": 0,
+   "models": [
+    "claude-haiku-5-5"
+   ],
+   "api_price_usd": 1.305,
+   "quota": {
+    "before": {
+     "five_hour": 0.13,
+     "seven_day": 0.38,
+     "five_hour_resets": 1796614200.206585
+    },
+    "after": {
+     "five_hour": 0.21,
+     "seven_day": 0.39,
+     "five_hour_resets": 1796614200
+    }
+   }
+  }
+ ],
+ "input": 206,
+ "output": 117644,
+ "reasoning": 0,
+ "cache_read": 18181260,
+ "cache_write": 250424,
+ "steps": 101,
+ "tool_calls": 104,
+ "seconds": 1629.0,
+ "api_price_usd": 1.305,
+ "timed_out": false,
+ "errors": 0,
+ "score": {
+  "task": "C03",
+  "patch_lines": 1696,
+  "files_changed": 21,
+  "frontend_build_failed": false,
+  "f2p_total": 22,
+  "p2p_total": 124,
+  "f2p_passed": 22,
+  "p2p_passed": 123,
+  "ran": true,
+  "resolved": false,
+  "core_total": 4,
+  "core_passed": 4,
+  "core_resolved": false
+ },
+ "wall_seconds": 1749.6
+}

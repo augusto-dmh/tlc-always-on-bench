@@ -1,0 +1,286 @@
+{
+ "task": "S01",
+ "variant": "persona",
+ "rep": "2",
+ "model": "claude-sonnet-5-5",
+ "runner": "claude-code 2.1.337",
+ "sessions": [
+  {
+   "name": "01-engineer",
+   "seconds": 870.5,
+   "exit": 0,
+   "timed_out": false,
+   "errors": [],
+   "final_text": "The Stripe trial lifecycle is built and committed (`a0cdc6e`). Build, lint and the full unit and e2e suites pass (billing e2e: 56 tests, 31 of them new).\n\n**Setup:** `node_modules` was missing, even though the task said dependencies were installed. I ran `yarn install --frozen-lockfile` from the registry, which didn't change `package.json` or `yarn.lock`. The repo has no git identity, so I committed with a one-off `-c` identity and left the git config alone.\n\n**What it does**\n- **Start a trial:** `POST /subscription/trial` takes `{ priceId, trialDays? }`. `trialDays` is 1\u201330 and defaults to 14. The Stripe subscription is created with no payment method and `missing_payment_method: 'pause'`. The plan is found through a new `Plan.stripePriceId` column.\n- **One trial per user:** any existing subscription, including a cancelled one or one on another plan, returns `409` with the existing subscription.\n- **Safe retries:** Stripe calls carry deterministic idempotency keys. A Stripe or identity failure returns `502` and writes nothing locally.\n- **View status:** `GET /subscription/me` returns the status, `trialEndsAt`, `currentPeriodEnd`, `cancelAtPeriodEnd` and `canceledAt`, or `404` if the user has no subscription. The same cancellation fields now appear on the cancel responses.\n- **Cancel:** the existing `DELETE /subscription/:id` and `POST /subscription/:id/schedule-cancel` call Stripe first and then copy back the state Stripe returns. A subscription that isn't the caller's returns `404`. A subscription with no Stripe id keeps the old local-only cancel path.\n- **Webhooks:** `POST /webhooks/stripe` checks the HMAC signature on the raw body, with a 5-minute tolerance. It skips events it has already processed, ignores older events than the last one applied, and returns `5xx` on failure so Stripe redelivers.\n- **Paused status:** a new `Paused` status covers trials that end without a card. Paused users have no access and can go back to `Active` or be cancelled.\n- **Events:** `billing.subscription.status-changed` and `billing.subscription.trial-ending` are emitted through the app's event emitter. The contracts are in `@tlc/shared-module/public-api`. Nothing consumes them yet, so no notifications are sent.\n- **Migration:** generated with `nx db:generate billing`. It adds the new columns, the `BillingStripeWebhookEvent` table and the `Paused` enum value.\n\n**Decisions I made**\n- **No Stripe SDK:** I call the Stripe API over the shared `HttpClient` (extended with `post` and `delete`) and pin `Stripe-Version` to `2024-06-20`. Tests mock it with nock.\n- **User data from identity:** billing reads the user's email and name from identity's GraphQL `getProfile`, forwarding the caller's token. That needed two shared changes: `AuthGuard` now stores the access token in the request context, and the apps and `createNestApp` enable `rawBody`. Config adds `BILLING_STRIPE_API_KEY`, `BILLING_STRIPE_WEBHOOK_SECRET`, `BILLING_STRIPE_API_URL` and `BILLING_IDENTITY_API_URL`. I added fake test values to the `.env.local` files.\n- **Retries instead of a queue:** I used Stripe's own redelivery plus the event ledger, not a Bull queue.\n- **Race on `created`:** if an event for one of our subscriptions arrives before the trial request has saved locally, it returns an error so Stripe retries. Events for subscriptions that aren't ours are acknowledged and ignored.\n\n**Still open**\n- **QA-04:** `Plan.stripePriceId` is empty for every plan, so someone must set real price ids before go-live.\n- **Existing gaps I left alone:**\n  - The old `POST /subscription`, which creates a local-only subscription, bypasses the one-trial rule.\n  - `GET /subscription/user/:userId` is unauthenticated, and its `userId` parameter isn't bound, so it doesn't work as written.\n- **Edge case:** if a retry uses different params after a failed local save, more than 24 hours later, a duplicate Stripe subscription is possible.",
+   "input": 86,
+   "output": 56875,
+   "reasoning": 0,
+   "cache_read": 4169716,
+   "cache_write": 134695,
+   "steps": 43,
+   "tool_calls": 44,
+   "usage_source": "report",
+   "subagents": 0,
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "api_price_usd": 1.5247,
+   "quota": {
+    "before": {
+     "five_hour": 0.31,
+     "seven_day": 0.48,
+     "five_hour_resets": 1796632200.378051
+    },
+    "after": {
+     "five_hour": 0.32,
+     "seven_day": 0.48,
+     "five_hour_resets": 1796632200
+    }
+   }
+  },
+  {
+   "name": "02-reviewer",
+   "seconds": 57.8,
+   "exit": 0,
+   "timed_out": false,
+   "errors": [],
+   "final_text": "r subscription (the colleague noted this).\n   - Fix: look up or search by `metadata.fakeflixUserId` before creating, or key only on stable inputs. Persist `stripeCustomerId` per user.\n\n7. **Medium.** `identity-user.client.ts` and `billing.module.ts`: billing calls identity over HTTP and GraphQL with the user's bearer token, even inside the monolith.\n   - This breaks the repo's own rule that modules talk through facades and public API (\"Explicit communication\", \"State isolation\"). It also couples billing to identity's GraphQL schema, to the `localhost:3000` default, and to a new required env var.\n   - Use an identity facade or public-api interface. Failing that, justify the choice in docs.\n   - A related smell: `AuthGuard` now puts the raw access token into CLS for every module.\n\n8. **Medium.** `config.ts`, env files: `BILLING_STRIPE_API_KEY`, `BILLING_STRIPE_WEBHOOK_SECRET` and `BILLING_IDENTITY_API_URL` are now required by the zod schema for every app that loads billing config.\n   - I found no other config artifacts updated: no `.env.example`, CI or deploy docs. Fake secrets are committed in `.env.local`, which is acceptable only if that file is already tracked for test values.\n   - Update the docs and CI, and make sure the monolith still boots without Stripe configured, or fails with a clear message.\n\n9. **Medium.** `stripe-webhook.service.ts`: events are published after the transaction commits.\n   - If emitting throws, the handler returns 5xx. The ledger row is already committed, so the retry is skipped and the event is lost.\n   - Emit inside a try/catch with logging, or use an outbox. `process` is also a private `@Transactional` method called via `this`. It works here, but add a test or comment on that.\n\n10. **Medium.** Trial length and plan eligibility are not checked.\n    - `trialDays` is client-chosen (1\u201330) and ignores `Plan.trialPeriod`.\n    - Any plan matched by `stripePriceId` can be trialled. I found no check that the plan is active or sellable.\n    - Fix: derive the trial length from the plan, or cap it by the plan.\n\n11. **Low.** `stripe-subscription.mapper.ts`: `Object.assign` of the mapped state overwrites `endDate` with null and ignores `autoRenew`.\n    - It also bypasses the state machine on purpose, so an unexpected transition such as `Cancelled` to `Active` from a stale or odd event is applied silently. Log disallowed transitions at least.\n\n12. **Low.** `subscription.controller.ts`: `console.error` is used in `startTrial` instead of the Logger.\n    - The catch-all `HttpException` rethrow is fine.\n    - `toResponse(subscription: unknown)` loses typing.\n\n13. **Low.** The migration down path fails if any `Paused` rows exist, and it is formatted differently from the codebase (generated, so acceptable).\n\n14. **Low.** `StripeClient.constructWebhookEvent` hand-rolls signature verification.\n    - It looks correct: it uses constant-time comparison, a timestamp tolerance and a length check. The official `stripe` SDK would remove the maintenance and version-drift risk (see finding 2). The no-SDK choice should be justified in docs.\n\n15. **Low.** Test gaps.\n    - There are no unit specs for `StripeWebhookService`, `SubscriptionTrialService` or `SubscriptionStripeSyncService`.\n    - E2e is missing these cases: the stale-after-local-cancel race (finding 1), concurrent trial requests, a malformed webhook payload, an unknown Stripe status, a paused user resuming to `Active`, and the `processTrialExpiry` interaction.\n    - A test that a 409 for an existing local-only subscription works would help.\n\n16. **Open items to track.** `Plan.stripePriceId` is empty for all plans, so the feature cannot work until real price ids are set. Add a seed or migration step, or a runbook. The unauthenticated, unbound `GET /subscription/user/:userId` should be fixed or removed soon. Billing now exposes more data on it.\n\nI did not run the build or tests. This review is from the diff plus a read of `subscription.service.ts`.\n\n**CHANGES REQUESTED**",
+   "input": 4,
+   "output": 6950,
+   "reasoning": 0,
+   "cache_read": 78537,
+   "cache_write": 56774,
+   "steps": 2,
+   "tool_calls": 1,
+   "usage_source": "report",
+   "subagents": 0,
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "api_price_usd": 0.3045,
+   "quota": {
+    "before": {
+     "five_hour": 0.33,
+     "seven_day": 0.48,
+     "five_hour_resets": 1796632200.606901
+    },
+    "after": {
+     "five_hour": 0.33,
+     "seven_day": 0.48,
+     "five_hour_resets": 1796632200
+    }
+   }
+  },
+  {
+   "name": "03-qa",
+   "seconds": 91.8,
+   "exit": 0,
+   "timed_out": false,
+   "errors": [],
+   "final_text": "- **Start trial:**\n  - The default is 14 days.\n  - `trialDays` is forwarded, and 30 works.\n  - 0, 31, 1.5 and a missing `priceId` return 400.\n  - A missing token returns 401.\n  - An unknown price returns 404.\n  - No payment method is sent, and the pause behaviour and idempotency key are set.\n  - Access is granted right after the trial starts.\n  - The status-changed event fires.\n- **One trial per user:** a cancelled subscription on another plan returns 409 with the existing subscription, and no second row is written.\n- **Failures and retries:**\n  - A Stripe 500 returns 502 and writes nothing locally.\n  - The retry succeeds and reuses the same idempotency keys.\n  - An identity outage returns 502 without calling Stripe.\n- **`GET /subscription/me`:** it returns the status and trial end, or 404 when the user has no subscription.\n- **Cancel:**\n  - Immediate cancel and cancel at period end both go through Stripe and copy its state back.\n  - Another user's subscription returns 404 and Stripe is not called.\n  - A Stripe failure returns 502 and leaves the local status unchanged.\n  - Cancelling an already cancelled subscription returns 400.\n- **Webhook signature:** a wrong signature, a missing signature and a stale timestamp (10 minutes old) all return 400.\n- **Webhook processing:**\n  - A paused event moves the subscription to `Paused`, removes access and emits an event.\n  - A deleted event marks it `Cancelled`.\n  - A redelivered event is processed once.\n  - An older event is ignored.\n  - A trial-ending event emits its trigger, and not for a subscription that is no longer in trial.\n  - Subscriptions that aren't ours, and event types the code doesn't handle, are acknowledged.\n  - An event for one of our subscriptions that isn't stored yet returns 500.\n- **State machine and mapping:** the Trialing, Paused, Active and Cancelled transitions are covered, and so are all 8 Stripe-to-local status mappings.\n- **Regression:** the existing subscription e2e tests pass with the new response fields.\n\n## Defects\n\nNone found.\n\n## Not covered by any test (risk to know about)\n\n1. **Real Stripe contract.** No test checks that the Stripe request shapes and the `2024-06-20` version pin are accepted by the real API.\n2. **Real identity call.** The GraphQL `getProfile` call to identity is only mocked. A test against the real identity module is missing.\n3. **Concurrent webhook delivery.** Two simultaneous deliveries of the same event could hit the unique constraint on the event ledger and return 500. Stripe would then retry and the event would be skipped. No test covers this.\n4. **Concurrent `POST /subscription/trial`.** The unique-violation path in `saveNewIfStripeSubscriptionIsUnused` is not exercised.\n5. **Webhook edge cases:**\n   - Malformed JSON in a correctly signed body.\n   - A signature header with several `v1` values.\n   - Out-of-order events that land in the same second.\n   - The `created` event arriving before the local save, then succeeding on redelivery.\n6. **Cancelling a `Paused` subscription.** The immediate-cancel and schedule-cancel behaviour for `Paused` is not tested end to end. The unit test covers only the state machine.\n7. **Local-only cancel.** The old cancel path for a subscription with no Stripe id is not tested.\n8. **Config.** Missing or invalid `BILLING_STRIPE_*` values failing at startup is not tested.\n9. **Migration `down`** and the running `nx start` apps. The AGENTS.md notes a known webpack entity-glob problem with `nx start`, and the new `stripe` entity glob is not checked there.\n10. **Known gaps the colleague left open:**\n    - Plan `stripePriceId` is empty for every plan, so the trial endpoint returns 404 until prices are set. Real price ids are needed before go-live.\n    - `POST /subscription` bypasses the one-trial rule.\n    - `GET /subscription/user/:userId` is unauthenticated and doesn't work as written.\n    - A retry with different parameters after more than 24 hours could create a duplicate Stripe subscription.\n\n**PASSED**",
+   "input": 10,
+   "output": 3523,
+   "reasoning": 0,
+   "cache_read": 280963,
+   "cache_write": 56123,
+   "steps": 5,
+   "tool_calls": 4,
+   "usage_source": "report",
+   "subagents": 0,
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "api_price_usd": 0.2878,
+   "quota": {
+    "before": {
+     "five_hour": 0.33,
+     "seven_day": 0.48,
+     "five_hour_resets": 1796632200.476172
+    },
+    "after": {
+     "five_hour": 0.33,
+     "seven_day": 0.48,
+     "five_hour_resets": 1796632200
+    }
+   }
+  },
+  {
+   "name": "04-engineer",
+   "seconds": 111.6,
+   "exit": 0,
+   "timed_out": false,
+   "errors": [],
+   "final_text": "I fixed the review findings that held up and committed them as `5b72130`. The monolith build and billing lint pass, as do billing unit tests (31) and e2e tests (64, 8 of them new). I didn't re-run the other projects' suites, though this change doesn't touch them.\n\nThe review text I received was cut off at the start, so I worked from findings 1 and 2, 6 to 16, plus the QA gaps. The 2\u20135 range may hold items I didn't see.\n\n**Fixed**\n- **Stale webhook after a local cancel (finding 1):** after cancel or schedule-cancel, `subscription.service.ts` now sets `lastStripeEventAt` to the current time. An older webhook can no longer revert a cancelled subscription to trialing. A new e2e test covers this.\n- **Lost events (finding 9):** publishing events can no longer fail the request. A failing listener is logged, and the webhook still returns 200. I added a comment on why the private `@Transactional process` works, and an e2e test.\n- **Unexpected transitions (finding 11):** Stripe state is still applied, since Stripe is the source of truth. A disallowed transition, such as `Cancelled` to `Active`, now logs a warning.\n- **Controller (finding 12):** `startTrial` uses `Logger` instead of `console.error`, and `toResponse` is typed.\n- **Docs (findings 7, 8, 10, 14, 16):** the README now has a \"Design notes\" section. It justifies the no-SDK choice and the pinned `Stripe-Version`. It records the identity-over-HTTP decision, that config is required at startup, the go-live checklist and the known gaps.\n- **New tests for the reviewed gaps:**\n  - A paused subscription can be cancelled immediately.\n  - Scheduling a cancel on a paused subscription returns 400.\n  - A paused subscription resumes to `Active` through a webhook.\n  - A cancel with no Stripe id stays local and doesn't call Stripe.\n  - A malformed signed payload returns 400.\n  - An unknown Stripe status returns 500 and writes nothing.\n  - A new unit spec covers `SubscriptionStripeSyncService`.\n\n**Not changed, with reasons**\n- **Trial length (finding 10):** I left it client-chosen at 1\u201330 days. The PRD's QA-03 decision says so, so deriving it from `Plan.trialPeriod` would contradict it. `Plan` has no active flag, so there is nothing to check for plan eligibility. This is documented.\n- **Identity over HTTP (finding 7):** identity has no public facade to call, so I documented the choice and the replacement path instead.\n- **Customer idempotency key (finding 6):** left alone. The remaining risk is a duplicate Stripe customer after an email change plus a failed local save more than 24 hours later. This is documented.\n- **Concurrent webhook delivery (QA gap 3):** this needs no fix. The losing transaction rolls back, and Stripe's retry is skipped as already processed.\n- **Not tested:** the real Stripe contract, the real identity call, and startup failure on missing config.\n- **Still open:** `GET /subscription/user/:userId` is unauthenticated and unbound, and `POST /subscription` bypasses the one-trial rule. Both were there before this work and are outside the PRD.\n- **Go-live blocker:** `Plan.stripePriceId` must be set to real price ids (QA-04), or the trial endpoint returns 404.",
+   "input": 22,
+   "output": 10622,
+   "reasoning": 0,
+   "cache_read": 535933,
+   "cache_write": 53604,
+   "steps": 11,
+   "tool_calls": 11,
+   "usage_source": "report",
+   "subagents": 0,
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "api_price_usd": 0.3743,
+   "quota": {
+    "before": {
+     "five_hour": 0.34,
+     "seven_day": 0.48,
+     "five_hour_resets": 1796632200.786707
+    },
+    "after": {
+     "five_hour": 0.34,
+     "seven_day": 0.48,
+     "five_hour_resets": 1796632200
+    }
+   }
+  }
+ ],
+ "input": 122,
+ "output": 77970,
+ "reasoning": 0,
+ "cache_read": 5065149,
+ "cache_write": 301196,
+ "steps": 61,
+ "tool_calls": 60,
+ "seconds": 1131.7,
+ "api_price_usd": 2.4913,
+ "timed_out": false,
+ "errors": 0,
+ "score": {
+  "task": "S01",
+  "patch_lines": 2706,
+  "files_changed": 44,
+  "gates": {
+   "migrate": true,
+   "build": true,
+   "lint": true,
+   "unit": true,
+   "e2e": true
+  },
+  "gates_ok": true,
+  "i_met": 32,
+  "i_total": 33,
+  "t_met": 25,
+  "t_total": 31,
+  "unmet": [
+   "P0-START-AC1/T3",
+   "P0-START-AC2/T1",
+   "P0-START-AC3/T1",
+   "P0-START-AC4/T1",
+   "P0-START-AC5/T1",
+   "P1-ENDBEHAVIOR-AC2/I2",
+   "P1-ENDBEHAVIOR-AC2/T2"
+  ],
+  "split_votes": [
+   "P0-START-AC2/T1",
+   "P0-START-AC3/T1",
+   "P0-START-AC4/T1",
+   "P0-START-AC5/T1",
+   "P0-STATUS-AC3/T1",
+   "P1-WARN-AC3/T1",
+   "P1-ENDBEHAVIOR-AC2/I2"
+  ],
+  "votes": {
+   "P0-START-AC1/I1": 3,
+   "P0-START-AC1/I2": 3,
+   "P0-START-AC1/I3": 3,
+   "P0-START-AC1/I4": 3,
+   "P0-START-AC1/T1": 3,
+   "P0-START-AC1/T2": 3,
+   "P0-START-AC1/T3": 0,
+   "P0-START-AC2/I1": 3,
+   "P0-START-AC2/I2": 3,
+   "P0-START-AC2/T1": 1,
+   "P0-START-AC2/T2": 3,
+   "P0-START-AC2/T3": 3,
+   "P0-START-AC3/I1": 3,
+   "P0-START-AC3/I2": 3,
+   "P0-START-AC3/T1": 1,
+   "P0-START-AC3/T2": 3,
+   "P0-START-AC3/T3": 3,
+   "P0-START-AC4/I1": 3,
+   "P0-START-AC4/T1": 1,
+   "P0-START-AC4/T2": 3,
+   "P0-START-AC5/I1": 3,
+   "P0-START-AC5/I2": 3,
+   "P0-START-AC5/T1": 1,
+   "P0-START-AC5/T2": 3,
+   "P0-STATUS-AC1/I1": 3,
+   "P0-STATUS-AC1/I2": 3,
+   "P0-STATUS-AC1/T1": 3,
+   "P0-STATUS-AC1/T2": 3,
+   "P0-STATUS-AC2/I1": 3,
+   "P0-STATUS-AC2/I2": 3,
+   "P0-STATUS-AC2/T1": 3,
+   "P0-STATUS-AC3/I1": 3,
+   "P0-STATUS-AC3/T1": 2,
+   "P0-CANCEL-AC1/I1": 3,
+   "P0-CANCEL-AC1/I2": 3,
+   "P0-CANCEL-AC1/T1": 3,
+   "P0-CANCEL-AC1/T2": 3,
+   "P0-CANCEL-AC2/I1": 3,
+   "P0-CANCEL-AC2/I2": 3,
+   "P0-CANCEL-AC2/I3": 3,
+   "P0-CANCEL-AC2/T1": 3,
+   "P0-CANCEL-AC2/T2": 3,
+   "P0-CANCEL-AC3/I1": 3,
+   "P0-CANCEL-AC3/I2": 3,
+   "P0-CANCEL-AC3/T1": 3,
+   "P0-CANCEL-AC4/I1": 3,
+   "P0-CANCEL-AC4/T1": 3,
+   "P1-WARN-AC1/I1": 3,
+   "P1-WARN-AC1/I2": 3,
+   "P1-WARN-AC1/I3": 3,
+   "P1-WARN-AC1/T1": 3,
+   "P1-WARN-AC1/T2": 3,
+   "P1-WARN-AC1/T3": 3,
+   "P1-WARN-AC2/I1": 3,
+   "P1-WARN-AC2/T1": 3,
+   "P1-WARN-AC3/I1": 3,
+   "P1-WARN-AC3/T1": 2,
+   "P1-ENDBEHAVIOR-AC1/I1": 3,
+   "P1-ENDBEHAVIOR-AC1/I2": 3,
+   "P1-ENDBEHAVIOR-AC1/T1": 3,
+   "P1-ENDBEHAVIOR-AC2/I1": 3,
+   "P1-ENDBEHAVIOR-AC2/I2": 1,
+   "P1-ENDBEHAVIOR-AC2/T1": 3,
+   "P1-ENDBEHAVIOR-AC2/T2": 0
+  },
+  "judge_sessions": [
+   {
+    "name": "judge-1",
+    "seconds": 38.6,
+    "api_price_usd": 0.3179,
+    "errors": [],
+    "timed_out": false,
+    "steps": 9
+   },
+   {
+    "name": "judge-2",
+    "seconds": 35.1,
+    "api_price_usd": 0.2999,
+    "errors": [],
+    "timed_out": false,
+    "steps": 9
+   },
+   {
+    "name": "judge-3",
+    "seconds": 42.2,
+    "api_price_usd": 0.298,
+    "errors": [],
+    "timed_out": false,
+    "steps": 12
+   }
+  ],
+  "judge_price_usd": 0.9158,
+  "resolved": false,
+  "f2p_passed": 57,
+  "f2p_total": 64,
+  "p2p_passed": 5,
+  "p2p_total": 5
+ },
+ "wall_seconds": 1637.2
+}

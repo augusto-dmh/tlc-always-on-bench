@@ -1,0 +1,8 @@
+# Handoff - builder
+
+- HEAD: see `git log` (3 commits: S1 57d8314, S2+S3 4288d86, S4 last). Tree clean (`.specs` is git-ignored).
+- Built S1 (card-less trial, migration, StripeClient, UserContactClient, Paused), S2 (`GET /subscription/me`), S3 (cancel / schedule-cancel via Stripe first), S4 (`POST /webhooks/stripe`, dedup table + 2nd migration, events `billing.subscription.*`). Migrations generated with `nx db:generate billing`.
+- Checked: `yarn db:migrate:all` ok; `nx test:e2e billing` 83 passed; `yarn test:unit:all` all green; `yarn lint:all` 0 errors (warnings only, pre-existing style); `nx build billing-api` ok. Other projects' e2e not run (only shared test setup got `rawBody: true`).
+- Environment finding: `node_modules` did not exist despite the brief; the default yarn cache was corrupt, so I ran `yarn add -W stripe --cache-folder /tmp/yarncache`. That also pruned some unrelated entries in `yarn.lock` (committed with package.json); review the lock diff.
+- Assumptions/limits: after a compensated save failure (AC9), a retry within 24h reuses the Stripe idempotency key and Stripe returns the cancelled subscription, so the row would be mapped `Cancelled`; not handled. Identity's `getProfile` resolver reads `req.userId`, which `AuthGuard` never sets (pre-existing, outside scope; mocked via nock) - real Identity integration may need that fixed. Existing `POST /subscription` response now also carries `cancelAtPeriodEnd` (existing e2e updated). Prettier reformatted a few touched files (state machine, service, controller).
+- Not done: review (not requested), card/PR/push/browser (standing order 4), QA-04 real priceIds.

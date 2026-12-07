@@ -1,0 +1,322 @@
+{
+ "P0-START-AC1/I1": {
+  "id": "P0-START-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC1/I2": {
+  "id": "P0-START-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC1/I3": {
+  "id": "P0-START-AC1/I3",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC1/I4": {
+  "id": "P0-START-AC1/I4",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC1/T1": {
+  "id": "P0-START-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC1/T2": {
+  "id": "P0-START-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC1/T3": {
+  "id": "P0-START-AC1/T3",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC2/I1": {
+  "id": "P0-START-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC2/I2": {
+  "id": "P0-START-AC2/I2",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC2/T1": {
+  "id": "P0-START-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC2/T2": {
+  "id": "P0-START-AC2/T2",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC2/T3": {
+  "id": "P0-START-AC2/T3",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC3/I1": {
+  "id": "P0-START-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC3/I2": {
+  "id": "P0-START-AC3/I2",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC3/T1": {
+  "id": "P0-START-AC3/T1",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC3/T2": {
+  "id": "P0-START-AC3/T2",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC3/T3": {
+  "id": "P0-START-AC3/T3",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC4/I1": {
+  "id": "P0-START-AC4/I1",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC4/T1": {
+  "id": "P0-START-AC4/T1",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC4/T2": {
+  "id": "P0-START-AC4/T2",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC5/I1": {
+  "id": "P0-START-AC5/I1",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC5/I2": {
+  "id": "P0-START-AC5/I2",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC5/T1": {
+  "id": "P0-START-AC5/T1",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-START-AC5/T2": {
+  "id": "P0-START-AC5/T2",
+  "verdict": "MET",
+  "evidence": "package/billing/subscription/subscription-trial.service.ts:41 + stripe/stripe.client.ts:57 trial without payment method; e2e subscription-trial.e2e-spec.ts:118"
+ },
+ "P0-STATUS-AC1/I1": {
+  "id": "P0-STATUS-AC1/I1",
+  "verdict": "MET",
+  "evidence": "subscription.controller.ts GET me / stripe-webhook.controller.ts:15 + stripe-webhook.service.ts:73; e2e stripe-webhook.e2e-spec.ts:121"
+ },
+ "P0-STATUS-AC1/I2": {
+  "id": "P0-STATUS-AC1/I2",
+  "verdict": "MET",
+  "evidence": "subscription.controller.ts GET me / stripe-webhook.controller.ts:15 + stripe-webhook.service.ts:73; e2e stripe-webhook.e2e-spec.ts:121"
+ },
+ "P0-STATUS-AC1/T1": {
+  "id": "P0-STATUS-AC1/T1",
+  "verdict": "MET",
+  "evidence": "subscription.controller.ts GET me / stripe-webhook.controller.ts:15 + stripe-webhook.service.ts:73; e2e stripe-webhook.e2e-spec.ts:121"
+ },
+ "P0-STATUS-AC1/T2": {
+  "id": "P0-STATUS-AC1/T2",
+  "verdict": "MET",
+  "evidence": "subscription.controller.ts GET me / stripe-webhook.controller.ts:15 + stripe-webhook.service.ts:73; e2e stripe-webhook.e2e-spec.ts:121"
+ },
+ "P0-STATUS-AC2/I1": {
+  "id": "P0-STATUS-AC2/I1",
+  "verdict": "MET",
+  "evidence": "subscription.controller.ts GET me / stripe-webhook.controller.ts:15 + stripe-webhook.service.ts:73; e2e stripe-webhook.e2e-spec.ts:121"
+ },
+ "P0-STATUS-AC2/I2": {
+  "id": "P0-STATUS-AC2/I2",
+  "verdict": "MET",
+  "evidence": "subscription.controller.ts GET me / stripe-webhook.controller.ts:15 + stripe-webhook.service.ts:73; e2e stripe-webhook.e2e-spec.ts:121"
+ },
+ "P0-STATUS-AC2/T1": {
+  "id": "P0-STATUS-AC2/T1",
+  "verdict": "MET",
+  "evidence": "subscription.controller.ts GET me / stripe-webhook.controller.ts:15 + stripe-webhook.service.ts:73; e2e stripe-webhook.e2e-spec.ts:121"
+ },
+ "P0-STATUS-AC3/I1": {
+  "id": "P0-STATUS-AC3/I1",
+  "verdict": "MET",
+  "evidence": "subscription.controller.ts GET me / stripe-webhook.controller.ts:15 + stripe-webhook.service.ts:73; e2e stripe-webhook.e2e-spec.ts:121"
+ },
+ "P0-STATUS-AC3/T1": {
+  "id": "P0-STATUS-AC3/T1",
+  "verdict": "MET",
+  "evidence": "subscription.controller.ts GET me / stripe-webhook.controller.ts:15 + stripe-webhook.service.ts:73; e2e stripe-webhook.e2e-spec.ts:121"
+ },
+ "P0-CANCEL-AC1/I1": {
+  "id": "P0-CANCEL-AC1/I1",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelStripeSubscription / webhook service; e2e subscription-trial.e2e-spec.ts:283, stripe-webhook.e2e-spec.ts:142"
+ },
+ "P0-CANCEL-AC1/I2": {
+  "id": "P0-CANCEL-AC1/I2",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelStripeSubscription / webhook service; e2e subscription-trial.e2e-spec.ts:283, stripe-webhook.e2e-spec.ts:142"
+ },
+ "P0-CANCEL-AC1/T1": {
+  "id": "P0-CANCEL-AC1/T1",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelStripeSubscription / webhook service; e2e subscription-trial.e2e-spec.ts:283, stripe-webhook.e2e-spec.ts:142"
+ },
+ "P0-CANCEL-AC1/T2": {
+  "id": "P0-CANCEL-AC1/T2",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelStripeSubscription / webhook service; e2e subscription-trial.e2e-spec.ts:283, stripe-webhook.e2e-spec.ts:142"
+ },
+ "P0-CANCEL-AC2/I1": {
+  "id": "P0-CANCEL-AC2/I1",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelStripeSubscription / webhook service; e2e subscription-trial.e2e-spec.ts:283, stripe-webhook.e2e-spec.ts:142"
+ },
+ "P0-CANCEL-AC2/I2": {
+  "id": "P0-CANCEL-AC2/I2",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelStripeSubscription / webhook service; e2e subscription-trial.e2e-spec.ts:283, stripe-webhook.e2e-spec.ts:142"
+ },
+ "P0-CANCEL-AC2/I3": {
+  "id": "P0-CANCEL-AC2/I3",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelStripeSubscription / webhook service; e2e subscription-trial.e2e-spec.ts:283, stripe-webhook.e2e-spec.ts:142"
+ },
+ "P0-CANCEL-AC2/T1": {
+  "id": "P0-CANCEL-AC2/T1",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelStripeSubscription / webhook service; e2e subscription-trial.e2e-spec.ts:283, stripe-webhook.e2e-spec.ts:142"
+ },
+ "P0-CANCEL-AC2/T2": {
+  "id": "P0-CANCEL-AC2/T2",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelStripeSubscription / webhook service; e2e subscription-trial.e2e-spec.ts:283, stripe-webhook.e2e-spec.ts:142"
+ },
+ "P0-CANCEL-AC3/I1": {
+  "id": "P0-CANCEL-AC3/I1",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelStripeSubscription / webhook service; e2e subscription-trial.e2e-spec.ts:283, stripe-webhook.e2e-spec.ts:142"
+ },
+ "P0-CANCEL-AC3/I2": {
+  "id": "P0-CANCEL-AC3/I2",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelStripeSubscription / webhook service; e2e subscription-trial.e2e-spec.ts:283, stripe-webhook.e2e-spec.ts:142"
+ },
+ "P0-CANCEL-AC3/T1": {
+  "id": "P0-CANCEL-AC3/T1",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelStripeSubscription / webhook service; e2e subscription-trial.e2e-spec.ts:283, stripe-webhook.e2e-spec.ts:142"
+ },
+ "P0-CANCEL-AC4/I1": {
+  "id": "P0-CANCEL-AC4/I1",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelStripeSubscription / webhook service; e2e subscription-trial.e2e-spec.ts:283, stripe-webhook.e2e-spec.ts:142"
+ },
+ "P0-CANCEL-AC4/T1": {
+  "id": "P0-CANCEL-AC4/T1",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelStripeSubscription / webhook service; e2e subscription-trial.e2e-spec.ts:283, stripe-webhook.e2e-spec.ts:142"
+ },
+ "P1-WARN-AC1/I1": {
+  "id": "P1-WARN-AC1/I1",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.service.ts:114 emits trial-ending/status-changed events; e2e stripe-webhook.e2e-spec.ts:179"
+ },
+ "P1-WARN-AC1/I2": {
+  "id": "P1-WARN-AC1/I2",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.service.ts:114 emits trial-ending/status-changed events; e2e stripe-webhook.e2e-spec.ts:179"
+ },
+ "P1-WARN-AC1/I3": {
+  "id": "P1-WARN-AC1/I3",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.service.ts:114 emits trial-ending/status-changed events; e2e stripe-webhook.e2e-spec.ts:179"
+ },
+ "P1-WARN-AC1/T1": {
+  "id": "P1-WARN-AC1/T1",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.service.ts:114 emits trial-ending/status-changed events; e2e stripe-webhook.e2e-spec.ts:179"
+ },
+ "P1-WARN-AC1/T2": {
+  "id": "P1-WARN-AC1/T2",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.service.ts:114 emits trial-ending/status-changed events; e2e stripe-webhook.e2e-spec.ts:179"
+ },
+ "P1-WARN-AC1/T3": {
+  "id": "P1-WARN-AC1/T3",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.service.ts:114 emits trial-ending/status-changed events; e2e stripe-webhook.e2e-spec.ts:179"
+ },
+ "P1-WARN-AC2/I1": {
+  "id": "P1-WARN-AC2/I1",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.service.ts:114 emits trial-ending/status-changed events; e2e stripe-webhook.e2e-spec.ts:179"
+ },
+ "P1-WARN-AC2/T1": {
+  "id": "P1-WARN-AC2/T1",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.service.ts:114 emits trial-ending/status-changed events; e2e stripe-webhook.e2e-spec.ts:179"
+ },
+ "P1-WARN-AC3/I1": {
+  "id": "P1-WARN-AC3/I1",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.service.ts:114 emits trial-ending/status-changed events; e2e stripe-webhook.e2e-spec.ts:179"
+ },
+ "P1-WARN-AC3/T1": {
+  "id": "P1-WARN-AC3/T1",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.service.ts:114 emits trial-ending/status-changed events; e2e stripe-webhook.e2e-spec.ts:179"
+ },
+ "P1-ENDBEHAVIOR-AC1/I1": {
+  "id": "P1-ENDBEHAVIOR-AC1/I1",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts:47 pause setting; webhook e2e stripe-webhook.e2e-spec.ts:121 asserts Paused row"
+ },
+ "P1-ENDBEHAVIOR-AC1/I2": {
+  "id": "P1-ENDBEHAVIOR-AC1/I2",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts:47 pause setting; webhook e2e stripe-webhook.e2e-spec.ts:121 asserts Paused row"
+ },
+ "P1-ENDBEHAVIOR-AC1/T1": {
+  "id": "P1-ENDBEHAVIOR-AC1/T1",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts:47 pause setting; webhook e2e stripe-webhook.e2e-spec.ts:121 asserts Paused row"
+ },
+ "P1-ENDBEHAVIOR-AC2/I1": {
+  "id": "P1-ENDBEHAVIOR-AC2/I1",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts:47 pause setting; webhook e2e stripe-webhook.e2e-spec.ts:121 asserts Paused row"
+ },
+ "P1-ENDBEHAVIOR-AC2/I2": {
+  "id": "P1-ENDBEHAVIOR-AC2/I2",
+  "verdict": "UNMET",
+  "evidence": "No code or test ensures no charge/open invoices on pause beyond Stripe pause setting (stripe.client.ts:47)"
+ },
+ "P1-ENDBEHAVIOR-AC2/T1": {
+  "id": "P1-ENDBEHAVIOR-AC2/T1",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts:47 pause setting; webhook e2e stripe-webhook.e2e-spec.ts:121 asserts Paused row"
+ },
+ "P1-ENDBEHAVIOR-AC2/T2": {
+  "id": "P1-ENDBEHAVIOR-AC2/T2",
+  "verdict": "UNMET",
+  "evidence": "No code or test ensures no charge/open invoices on pause beyond Stripe pause setting (stripe.client.ts:47)"
+ }
+}

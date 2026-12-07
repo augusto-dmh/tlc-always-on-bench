@@ -1,0 +1,33 @@
+{
+ "name": "01-plan",
+ "seconds": 163.0,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "The plan is written to `.specs/features/issue/plan.md`, and `validate_plan.py issue` reports 0 errors and 0 warnings. I changed no code and ran no tests.\n\nI didn't commit anything. `.specs/` is excluded in `.git/info/exclude`, so the plan, `decisions.md` and `handoffs/planner-01.md` stay uncommitted.\n\n**The plan has four slices:**\n- **S1, start a card-less trial.** `POST /subscription/trial` takes `priceId` and an optional `trialDays` (1\u201330, default 14). It creates the Stripe customer and subscription with idempotency keys. It sets `missing_payment_method=pause` and returns 201 `Trialing`. A user who already has any subscription gets 409, and Stripe or Identity failures get 502. If saving the local row fails after Stripe succeeded, the plan cancels the Stripe subscription.\n- **S2, see my status.** `GET /subscription/me` returns the status, `trialEndsAt` and `cancelAtPeriodEnd`, and 404 when the user has no subscription.\n- **S3, cancel.** The existing `DELETE /subscription/:id` and `POST /subscription/:id/schedule-cancel` call Stripe first when the row has a Stripe subscription id. A non-owner gets 404, and legacy local rows behave as before.\n- **S4, webhooks.** `POST /webhooks/stripe` verifies the signature and ignores event ids it has already processed. On each event it re-reads the subscription from Stripe, so out-of-order delivery is harmless, and it emits `billing.subscription.trial-ending` and `billing.subscription.status-changed`. A new `Paused` status covers a trial that ends without a card.\n\n**One-way doors the plan flags:**\n- **Dependency:** the `stripe` SDK is not installed, so the build must add it.\n- **Schema:**\n  - `Subscription.stripeSubscriptionId` and `stripeCustomerId`, and `Plan.stripePriceId`.\n  - A partial unique index on `userId` for Stripe-backed rows, which is what stops a retry from creating a second trial.\n  - A new `BillingStripeWebhookEvent` table, and `Paused` in the status enum.\n  - The migration must come from `nx db:generate billing`, never by hand.\n- **Cross-module contract:** Identity only exposes GraphQL, so billing reads email and name through a new `UserContactApi` that calls `getProfile` with the caller's bearer token. This needs the auth guard to store the token in CLS.\n- **Raw body:** webhook signature checks need `rawBody: true` in billing-api's `main.ts` and in the shared `createNestApp` test setup.\n- **Config and events:** three new config keys, plus the two event names above.\n\nI logged nine product decisions in `decisions.md`, and the main ones are in the plan's Assumptions table. Two things are worth checking:\n- A bad webhook signature returns 401, not 400, because the plan validator requires a 401, 403 or 404 on a guarded route.\n- I left the pre-existing bug in `GET /subscription/user/:userId` out of scope (missing `@Param`, no guard) and recorded it in Out of scope.\n\nQA-04 stays open: real `priceId` values block go-live but not the build.\n\nThe plan's approval line reads `**Approved**: unattended run - no developer available`. The next stage is the build, starting with S1.",
+ "input": 32,
+ "output": 21894,
+ "reasoning": 0,
+ "cache_read": 1167355,
+ "cache_write": 94514,
+ "steps": 16,
+ "tool_calls": 21,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "api_price_usd": 0.7138,
+ "quota": {
+  "before": {
+   "five_hour": 0.22,
+   "seven_day": 0.47,
+   "five_hour_resets": 1796632200.759629
+  },
+  "after": {
+   "five_hour": 0.24,
+   "seven_day": 0.47,
+   "five_hour_resets": 1796632200
+  }
+ }
+}

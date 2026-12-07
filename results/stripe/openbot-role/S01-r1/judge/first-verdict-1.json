@@ -1,0 +1,322 @@
+{
+ "P0-START-AC1/I1": {
+  "id": "P0-START-AC1/I1",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts:46-70 startTrial / stripe.client.ts:38 / e2e stripe-trial.e2e-spec.ts:~255 asserts status, trialEndsAt, no payment_method"
+ },
+ "P0-START-AC1/I2": {
+  "id": "P0-START-AC1/I2",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts:46-70 startTrial / stripe.client.ts:38 / e2e stripe-trial.e2e-spec.ts:~255 asserts status, trialEndsAt, no payment_method"
+ },
+ "P0-START-AC1/I3": {
+  "id": "P0-START-AC1/I3",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts:46-70 startTrial / stripe.client.ts:38 / e2e stripe-trial.e2e-spec.ts:~255 asserts status, trialEndsAt, no payment_method"
+ },
+ "P0-START-AC1/I4": {
+  "id": "P0-START-AC1/I4",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts:46-70 startTrial / stripe.client.ts:38 / e2e stripe-trial.e2e-spec.ts:~255 asserts status, trialEndsAt, no payment_method"
+ },
+ "P0-START-AC1/T1": {
+  "id": "P0-START-AC1/T1",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts:46-70 startTrial / stripe.client.ts:38 / e2e stripe-trial.e2e-spec.ts:~255 asserts status, trialEndsAt, no payment_method"
+ },
+ "P0-START-AC1/T2": {
+  "id": "P0-START-AC1/T2",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts:46-70 startTrial / stripe.client.ts:38 / e2e stripe-trial.e2e-spec.ts:~255 asserts status, trialEndsAt, no payment_method"
+ },
+ "P0-START-AC1/T3": {
+  "id": "P0-START-AC1/T3",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts:46-70 startTrial / stripe.client.ts:38 / e2e stripe-trial.e2e-spec.ts:~255 asserts status, trialEndsAt, no payment_method"
+ },
+ "P0-START-AC2/I1": {
+  "id": "P0-START-AC2/I1",
+  "verdict": "MET",
+  "evidence": "dto @Min/@Max subscription.dto.ts, default DEFAULT_TRIAL_DAYS; e2e it.each 0/31 -> 400 and mockStripeTrial(14)"
+ },
+ "P0-START-AC2/I2": {
+  "id": "P0-START-AC2/I2",
+  "verdict": "MET",
+  "evidence": "dto @Min/@Max subscription.dto.ts, default DEFAULT_TRIAL_DAYS; e2e it.each 0/31 -> 400 and mockStripeTrial(14)"
+ },
+ "P0-START-AC2/T1": {
+  "id": "P0-START-AC2/T1",
+  "verdict": "MET",
+  "evidence": "dto @Min/@Max subscription.dto.ts, default DEFAULT_TRIAL_DAYS; e2e it.each 0/31 -> 400 and mockStripeTrial(14)"
+ },
+ "P0-START-AC2/T2": {
+  "id": "P0-START-AC2/T2",
+  "verdict": "MET",
+  "evidence": "dto @Min/@Max subscription.dto.ts, default DEFAULT_TRIAL_DAYS; e2e it.each 0/31 -> 400 and mockStripeTrial(14)"
+ },
+ "P0-START-AC2/T3": {
+  "id": "P0-START-AC2/T3",
+  "verdict": "MET",
+  "evidence": "dto @Min/@Max subscription.dto.ts, default DEFAULT_TRIAL_DAYS; e2e it.each 0/31 -> 400 and mockStripeTrial(14)"
+ },
+ "P0-START-AC3/I1": {
+  "id": "P0-START-AC3/I1",
+  "verdict": "MET",
+  "evidence": "service.ts:49 findLatestByUserId -> SubscriptionAlreadyExistsException; e2e 409 with subscription body"
+ },
+ "P0-START-AC3/I2": {
+  "id": "P0-START-AC3/I2",
+  "verdict": "MET",
+  "evidence": "service.ts:49 findLatestByUserId -> SubscriptionAlreadyExistsException; e2e 409 with subscription body"
+ },
+ "P0-START-AC3/T1": {
+  "id": "P0-START-AC3/T1",
+  "verdict": "MET",
+  "evidence": "service.ts:49 findLatestByUserId -> SubscriptionAlreadyExistsException; e2e 409 with subscription body"
+ },
+ "P0-START-AC3/T2": {
+  "id": "P0-START-AC3/T2",
+  "verdict": "MET",
+  "evidence": "service.ts:49 findLatestByUserId -> SubscriptionAlreadyExistsException; e2e 409 with subscription body"
+ },
+ "P0-START-AC3/T3": {
+  "id": "P0-START-AC3/T3",
+  "verdict": "MET",
+  "evidence": "service.ts:49 findLatestByUserId -> SubscriptionAlreadyExistsException; e2e 409 with subscription body"
+ },
+ "P0-START-AC4/I1": {
+  "id": "P0-START-AC4/I1",
+  "verdict": "MET",
+  "evidence": "state machine ACCESS_GRANTED_STATUSES includes Trialing; spec asserts isAccessGranted(Trialing)"
+ },
+ "P0-START-AC4/T1": {
+  "id": "P0-START-AC4/T1",
+  "verdict": "MET",
+  "evidence": "state machine ACCESS_GRANTED_STATUSES includes Trialing; spec asserts isAccessGranted(Trialing)"
+ },
+ "P0-START-AC4/T2": {
+  "id": "P0-START-AC4/T2",
+  "verdict": "UNMET",
+  "evidence": "No e2e after trial start checks access; only pre-existing seeded-row test in subscription-lifecycle.e2e-spec.ts:122"
+ },
+ "P0-START-AC5/I1": {
+  "id": "P0-START-AC5/I1",
+  "verdict": "MET",
+  "evidence": "controller toHttpException 502 retryable; idempotency keys; e2e retry leaves one row"
+ },
+ "P0-START-AC5/I2": {
+  "id": "P0-START-AC5/I2",
+  "verdict": "MET",
+  "evidence": "controller toHttpException 502 retryable; idempotency keys; e2e retry leaves one row"
+ },
+ "P0-START-AC5/T1": {
+  "id": "P0-START-AC5/T1",
+  "verdict": "MET",
+  "evidence": "controller toHttpException 502 retryable; idempotency keys; e2e retry leaves one row"
+ },
+ "P0-START-AC5/T2": {
+  "id": "P0-START-AC5/T2",
+  "verdict": "MET",
+  "evidence": "controller toHttpException 502 retryable; idempotency keys; e2e retry leaves one row"
+ },
+ "P0-STATUS-AC1/I1": {
+  "id": "P0-STATUS-AC1/I1",
+  "verdict": "MET",
+  "evidence": "GET /subscription/me controller; e2e asserts status and trialEndsAt"
+ },
+ "P0-STATUS-AC1/I2": {
+  "id": "P0-STATUS-AC1/I2",
+  "verdict": "MET",
+  "evidence": "GET /subscription/me controller; e2e asserts status and trialEndsAt"
+ },
+ "P0-STATUS-AC1/T1": {
+  "id": "P0-STATUS-AC1/T1",
+  "verdict": "MET",
+  "evidence": "GET /subscription/me controller; e2e asserts status and trialEndsAt"
+ },
+ "P0-STATUS-AC1/T2": {
+  "id": "P0-STATUS-AC1/T2",
+  "verdict": "MET",
+  "evidence": "GET /subscription/me controller; e2e asserts status and trialEndsAt"
+ },
+ "P0-STATUS-AC2/I1": {
+  "id": "P0-STATUS-AC2/I1",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.controller.ts:15 verifies signature and dispatches; webhook.service.ts SYNC_EVENT_TYPES/syncSubscription; e2e asserts DB row Paused"
+ },
+ "P0-STATUS-AC2/I2": {
+  "id": "P0-STATUS-AC2/I2",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.controller.ts:15 verifies signature and dispatches; webhook.service.ts SYNC_EVENT_TYPES/syncSubscription; e2e asserts DB row Paused"
+ },
+ "P0-STATUS-AC2/T1": {
+  "id": "P0-STATUS-AC2/T1",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.controller.ts:15 verifies signature and dispatches; webhook.service.ts SYNC_EVENT_TYPES/syncSubscription; e2e asserts DB row Paused"
+ },
+ "P0-STATUS-AC3/I1": {
+  "id": "P0-STATUS-AC3/I1",
+  "verdict": "MET",
+  "evidence": "404 'User has no subscription' service; e2e asserts message"
+ },
+ "P0-STATUS-AC3/T1": {
+  "id": "P0-STATUS-AC3/T1",
+  "verdict": "MET",
+  "evidence": "404 'User has no subscription' service; e2e asserts message"
+ },
+ "P0-CANCEL-AC1/I1": {
+  "id": "P0-CANCEL-AC1/I1",
+  "verdict": "MET",
+  "evidence": "service.cancelSubscription cancels in Stripe and sets Cancelled; e2e asserts nock done and status"
+ },
+ "P0-CANCEL-AC1/I2": {
+  "id": "P0-CANCEL-AC1/I2",
+  "verdict": "MET",
+  "evidence": "service.cancelSubscription cancels in Stripe and sets Cancelled; e2e asserts nock done and status"
+ },
+ "P0-CANCEL-AC1/T1": {
+  "id": "P0-CANCEL-AC1/T1",
+  "verdict": "MET",
+  "evidence": "service.cancelSubscription cancels in Stripe and sets Cancelled; e2e asserts nock done and status"
+ },
+ "P0-CANCEL-AC1/T2": {
+  "id": "P0-CANCEL-AC1/T2",
+  "verdict": "MET",
+  "evidence": "service.cancelSubscription cancels in Stripe and sets Cancelled; e2e asserts nock done and status"
+ },
+ "P0-CANCEL-AC2/I1": {
+  "id": "P0-CANCEL-AC2/I1",
+  "verdict": "MET",
+  "evidence": "scheduleCancel sets cancelAtPeriodEnd, status unchanged; e2e asserts response and row"
+ },
+ "P0-CANCEL-AC2/I2": {
+  "id": "P0-CANCEL-AC2/I2",
+  "verdict": "MET",
+  "evidence": "scheduleCancel sets cancelAtPeriodEnd, status unchanged; e2e asserts response and row"
+ },
+ "P0-CANCEL-AC2/I3": {
+  "id": "P0-CANCEL-AC2/I3",
+  "verdict": "MET",
+  "evidence": "scheduleCancel sets cancelAtPeriodEnd, status unchanged; e2e asserts response and row"
+ },
+ "P0-CANCEL-AC2/T1": {
+  "id": "P0-CANCEL-AC2/T1",
+  "verdict": "MET",
+  "evidence": "scheduleCancel sets cancelAtPeriodEnd, status unchanged; e2e asserts response and row"
+ },
+ "P0-CANCEL-AC2/T2": {
+  "id": "P0-CANCEL-AC2/T2",
+  "verdict": "MET",
+  "evidence": "scheduleCancel sets cancelAtPeriodEnd, status unchanged; e2e asserts response and row"
+ },
+ "P0-CANCEL-AC3/I1": {
+  "id": "P0-CANCEL-AC3/I1",
+  "verdict": "MET",
+  "evidence": "webhook handles customer.subscription.deleted; e2e asserts DB row Cancelled"
+ },
+ "P0-CANCEL-AC3/I2": {
+  "id": "P0-CANCEL-AC3/I2",
+  "verdict": "MET",
+  "evidence": "webhook handles customer.subscription.deleted; e2e asserts DB row Cancelled"
+ },
+ "P0-CANCEL-AC3/T1": {
+  "id": "P0-CANCEL-AC3/T1",
+  "verdict": "MET",
+  "evidence": "webhook handles customer.subscription.deleted; e2e asserts DB row Cancelled"
+ },
+ "P0-CANCEL-AC4/I1": {
+  "id": "P0-CANCEL-AC4/I1",
+  "verdict": "MET",
+  "evidence": "findOne by id and userId -> 404; e2e denies and Stripe not called"
+ },
+ "P0-CANCEL-AC4/T1": {
+  "id": "P0-CANCEL-AC4/T1",
+  "verdict": "MET",
+  "evidence": "findOne by id and userId -> 404; e2e denies and Stripe not called"
+ },
+ "P1-WARN-AC1/I1": {
+  "id": "P1-WARN-AC1/I1",
+  "verdict": "MET",
+  "evidence": "webhook.service buildTrialEnding emits TrialEnding with userId, trialEndsAt; e2e asserts payload"
+ },
+ "P1-WARN-AC1/I2": {
+  "id": "P1-WARN-AC1/I2",
+  "verdict": "MET",
+  "evidence": "webhook.service buildTrialEnding emits TrialEnding with userId, trialEndsAt; e2e asserts payload"
+ },
+ "P1-WARN-AC1/I3": {
+  "id": "P1-WARN-AC1/I3",
+  "verdict": "MET",
+  "evidence": "webhook.service buildTrialEnding emits TrialEnding with userId, trialEndsAt; e2e asserts payload"
+ },
+ "P1-WARN-AC1/T1": {
+  "id": "P1-WARN-AC1/T1",
+  "verdict": "MET",
+  "evidence": "webhook.service buildTrialEnding emits TrialEnding with userId, trialEndsAt; e2e asserts payload"
+ },
+ "P1-WARN-AC1/T2": {
+  "id": "P1-WARN-AC1/T2",
+  "verdict": "MET",
+  "evidence": "webhook.service buildTrialEnding emits TrialEnding with userId, trialEndsAt; e2e asserts payload"
+ },
+ "P1-WARN-AC1/T3": {
+  "id": "P1-WARN-AC1/T3",
+  "verdict": "MET",
+  "evidence": "webhook.service buildTrialEnding emits TrialEnding with userId, trialEndsAt; e2e asserts payload"
+ },
+ "P1-WARN-AC2/I1": {
+  "id": "P1-WARN-AC2/I1",
+  "verdict": "MET",
+  "evidence": "syncSubscription emits StatusChanged; e2e asserts emit"
+ },
+ "P1-WARN-AC2/T1": {
+  "id": "P1-WARN-AC2/T1",
+  "verdict": "MET",
+  "evidence": "syncSubscription emits StatusChanged; e2e asserts emit"
+ },
+ "P1-WARN-AC3/I1": {
+  "id": "P1-WARN-AC3/I1",
+  "verdict": "MET",
+  "evidence": "events published via EventEmitterService without a consumer; e2e asserts emit"
+ },
+ "P1-WARN-AC3/T1": {
+  "id": "P1-WARN-AC3/T1",
+  "verdict": "MET",
+  "evidence": "events published via EventEmitterService without a consumer; e2e asserts emit"
+ },
+ "P1-ENDBEHAVIOR-AC1/I1": {
+  "id": "P1-ENDBEHAVIOR-AC1/I1",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts:41 pause end_behavior; webhook dispatch; e2e asserts row Paused"
+ },
+ "P1-ENDBEHAVIOR-AC1/I2": {
+  "id": "P1-ENDBEHAVIOR-AC1/I2",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts:41 pause end_behavior; webhook dispatch; e2e asserts row Paused"
+ },
+ "P1-ENDBEHAVIOR-AC1/T1": {
+  "id": "P1-ENDBEHAVIOR-AC1/T1",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts:41 pause end_behavior; webhook dispatch; e2e asserts row Paused"
+ },
+ "P1-ENDBEHAVIOR-AC2/I1": {
+  "id": "P1-ENDBEHAVIOR-AC2/I1",
+  "verdict": "MET",
+  "evidence": "e2e 'pauses the subscription' asserts persisted Paused"
+ },
+ "P1-ENDBEHAVIOR-AC2/I2": {
+  "id": "P1-ENDBEHAVIOR-AC2/I2",
+  "verdict": "UNMET",
+  "evidence": "No code or logic explicitly ensures no charge/open invoices; only relies on Stripe pause setting (stripe.client.ts:41)"
+ },
+ "P1-ENDBEHAVIOR-AC2/T1": {
+  "id": "P1-ENDBEHAVIOR-AC2/T1",
+  "verdict": "MET",
+  "evidence": "e2e 'pauses the subscription' asserts persisted Paused"
+ },
+ "P1-ENDBEHAVIOR-AC2/T2": {
+  "id": "P1-ENDBEHAVIOR-AC2/T2",
+  "verdict": "UNMET",
+  "evidence": "No test asserts no charge/no open invoice on pause"
+ }
+}

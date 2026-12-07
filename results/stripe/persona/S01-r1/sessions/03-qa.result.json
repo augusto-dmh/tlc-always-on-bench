@@ -1,0 +1,33 @@
+{
+ "name": "03-qa",
+ "seconds": 97.4,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "(11, 22, 90 tests). **identity fails** (2 suites, 0 tests run). |\n\n**Identity failure:** every identity suite fails to load with `Cannot find module .../bcrypt/lib/binding/napi-v3/bcrypt_lib.node`. I ran the identity unit suite on the baseline commit `deb34ae` and it fails the same way. So this is not caused by the change, but it also means Identity is unverified. That matters because the change touches `AuthGuard`, `createNestApp` and `HttpClient`, which Identity can reach.\n\n### Scenarios covered by passing tests\n- **Start trial:**\n  - The default 14 days and an explicit 30 days both work.\n  - The Stripe request has no payment method and `missing_payment_method: 'pause'`.\n  - The Stripe ids are stored.\n  - Invalid `trialDays` (0, 31, 1.5, \"ten\") return 400.\n  - A missing `priceId` returns 400.\n  - A missing token returns 401.\n  - An unknown price returns 404.\n- **One trial per user:** an existing Trialing, Active or Cancelled subscription returns 409 with the existing subscription, and Stripe is not called.\n- **Failures and retry:**\n  - Stripe being down returns 503 and stores nothing. A retry then creates exactly one subscription.\n  - Identity being down returns 503 without calling Stripe.\n  - The idempotency keys are sent.\n- **`GET /subscription/me`:** covers no subscription, an existing one, another user's data not shown, and no token.\n- **Cancel:**\n  - Cancel and schedule-cancel call Stripe first.\n  - Someone else's subscription returns 404 with no Stripe call.\n  - A Stripe failure leaves the local status unchanged.\n  - A Paused subscription can be cancelled.\n- **Webhook:**\n  - A bad or missing signature returns 400.\n  - Trialing to Paused is applied and the status-change event is emitted.\n  - `active`, `past_due` and `canceled` map to the right local statuses.\n  - `customer.subscription.deleted` is handled.\n  - An outside scheduled cancellation is reflected.\n  - A redelivered event is applied once.\n  - An older event is ignored.\n  - `trial_will_end` emits the trial-ending event.\n  - A `created` event creates the local subscription.\n  - Foreign subscriptions and unhandled event types are acknowledged and ignored.\n- **State machine:** Trialing to Paused, Paused to Active and Paused to Cancelled are allowed. Paused to Trialing is rejected. Paused gives no access.\n\n### Defects\nNone confirmed by execution.\n\n**Suspected, from code reading only (I didn't reproduce it):** the API cancel paths (`SubscriptionService.cancelSubscription` and `scheduleCancel`) call `applyToExisting` without an event timestamp. They therefore leave `lastStripeEventAt` unchanged, so the stale-event guard doesn't cover them.\n- **Steps:** cancel through the API, then let a webhook for an earlier Stripe event arrive late, for example a `customer.subscription.updated` with status `trialing`.\n- **Expected:** the late event is ignored.\n- **Likely actual:** the local status goes back to Trialing and a status-changed event fires. It would be corrected when the later `deleted` event arrives, so the effect is temporary.\n\n### Scenarios with no test coverage\n- The suspected stale-event case above.\n- Two simultaneous webhook deliveries of the same event, which would hit the unique-index conflict.\n- Two simultaneous `POST /subscription/trial` requests from the same user.\n- The customer idempotency key expiring after 24 hours, which the colleague noted could create a duplicate Stripe customer.\n- A real `/stripe/webhook` request through `billing-api` with `rawBody: true` in `main.ts`. The e2e tests use `createNestApp`, which sets `rawBody` separately. The build compiles, but I didn't start the app.\n- Migration `down()` and the data migration of existing Subscription rows.\n- Subscriptions created before this change (no Stripe id) on the cancel paths, beyond the existing lifecycle tests that still pass.\n- `invoice.*` and `payment_failed` events, which are out of scope.\n- Nothing seeds `Plan.stripePriceId` (QA-04), so no real plan can be used for a trial yet.\n\n**FAILED**",
+ "input": 10,
+ "output": 3187,
+ "reasoning": 0,
+ "cache_read": 293763,
+ "cache_write": 60329,
+ "steps": 5,
+ "tool_calls": 5,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "api_price_usd": 0.3026,
+ "quota": {
+  "before": {
+   "five_hour": 0.09,
+   "seven_day": 0.46,
+   "five_hour_resets": 1796632200.180633
+  },
+  "after": {
+   "five_hour": 0.09,
+   "seven_day": 0.46,
+   "five_hour_resets": 1796632200
+  }
+ }
+}

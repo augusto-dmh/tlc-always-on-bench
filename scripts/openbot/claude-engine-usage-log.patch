@@ -1,0 +1,29 @@
+diff --git a/agent-claude-sdk/src/adapter.py b/agent-claude-sdk/src/adapter.py
+index d147cc6..368bac6 100644
+--- a/agent-claude-sdk/src/adapter.py
++++ b/agent-claude-sdk/src/adapter.py
+@@ -27,6 +27,7 @@ import json
+ import logging
+ import os
+ import re
++import time
+ from contextlib import aclosing, suppress
+ from dataclasses import dataclass, field, replace
+ from typing import get_args
+@@ -1040,6 +1041,16 @@ class OpenBotClaudeAgentAdapter(ClaudeAgentAdapter):
+ 
+         async def repaired():
+             async for sent in message_stream:
++                if isinstance(sent, ResultMessage):
++                    # bench: measurement only. One line per finished SDK query, read by the benchmark runner.
++                    try:
++                        print("BENCH_USAGE " + json.dumps({
++                            "ts": time.time(), "thread": thread_id, "usage": getattr(sent, "usage", None),
++                            "model_usage": getattr(sent, "model_usage", None), "cost": getattr(sent, "total_cost_usd", None),
++                            "turns": getattr(sent, "num_turns", None), "is_error": getattr(sent, "is_error", None),
++                        }, default=str), flush=True)
++                    except Exception:
++                        pass
+                 for shown in progress.feed(sent):
+                     for message in reply.feed(shown):
+                         yield message

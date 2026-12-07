@@ -1,0 +1,322 @@
+{
+ "P0-START-AC1/I1": {
+  "id": "P0-START-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC1/I2": {
+  "id": "P0-START-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC1/I3": {
+  "id": "P0-START-AC1/I3",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC1/I4": {
+  "id": "P0-START-AC1/I4",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC1/T1": {
+  "id": "P0-START-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC1/T2": {
+  "id": "P0-START-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC1/T3": {
+  "id": "P0-START-AC1/T3",
+  "verdict": "UNMET",
+  "evidence": "trialEndsAt only asserted as any(String) (stripe-trial.e2e-spec.ts), not a value"
+ },
+ "P0-START-AC2/I1": {
+  "id": "P0-START-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC2/I2": {
+  "id": "P0-START-AC2/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC2/T1": {
+  "id": "P0-START-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC2/T2": {
+  "id": "P0-START-AC2/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC2/T3": {
+  "id": "P0-START-AC2/T3",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC3/I1": {
+  "id": "P0-START-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC3/I2": {
+  "id": "P0-START-AC3/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC3/T1": {
+  "id": "P0-START-AC3/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC3/T2": {
+  "id": "P0-START-AC3/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC3/T3": {
+  "id": "P0-START-AC3/T3",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC4/I1": {
+  "id": "P0-START-AC4/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC4/T1": {
+  "id": "P0-START-AC4/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC4/T2": {
+  "id": "P0-START-AC4/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC5/I1": {
+  "id": "P0-START-AC5/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC5/I2": {
+  "id": "P0-START-AC5/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC5/T1": {
+  "id": "P0-START-AC5/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-START-AC5/T2": {
+  "id": "P0-START-AC5/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-STATUS-AC1/I1": {
+  "id": "P0-STATUS-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-STATUS-AC1/I2": {
+  "id": "P0-STATUS-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-STATUS-AC1/T1": {
+  "id": "P0-STATUS-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-STATUS-AC1/T2": {
+  "id": "P0-STATUS-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-STATUS-AC2/I1": {
+  "id": "P0-STATUS-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-STATUS-AC2/I2": {
+  "id": "P0-STATUS-AC2/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-STATUS-AC2/T1": {
+  "id": "P0-STATUS-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-STATUS-AC3/I1": {
+  "id": "P0-STATUS-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-STATUS-AC3/T1": {
+  "id": "P0-STATUS-AC3/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC1/I1": {
+  "id": "P0-CANCEL-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC1/I2": {
+  "id": "P0-CANCEL-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC1/T1": {
+  "id": "P0-CANCEL-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC1/T2": {
+  "id": "P0-CANCEL-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/I1": {
+  "id": "P0-CANCEL-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/I2": {
+  "id": "P0-CANCEL-AC2/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/I3": {
+  "id": "P0-CANCEL-AC2/I3",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/T1": {
+  "id": "P0-CANCEL-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/T2": {
+  "id": "P0-CANCEL-AC2/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC3/I1": {
+  "id": "P0-CANCEL-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC3/I2": {
+  "id": "P0-CANCEL-AC3/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC3/T1": {
+  "id": "P0-CANCEL-AC3/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC4/I1": {
+  "id": "P0-CANCEL-AC4/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC4/T1": {
+  "id": "P0-CANCEL-AC4/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/I1": {
+  "id": "P1-WARN-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/I2": {
+  "id": "P1-WARN-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/I3": {
+  "id": "P1-WARN-AC1/I3",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/T1": {
+  "id": "P1-WARN-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/T2": {
+  "id": "P1-WARN-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/T3": {
+  "id": "P1-WARN-AC1/T3",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-WARN-AC2/I1": {
+  "id": "P1-WARN-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-WARN-AC2/T1": {
+  "id": "P1-WARN-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-WARN-AC3/I1": {
+  "id": "P1-WARN-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-WARN-AC3/T1": {
+  "id": "P1-WARN-AC3/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC1/I1": {
+  "id": "P1-ENDBEHAVIOR-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC1/I2": {
+  "id": "P1-ENDBEHAVIOR-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC1/T1": {
+  "id": "P1-ENDBEHAVIOR-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC2/I1": {
+  "id": "P1-ENDBEHAVIOR-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC2/I2": {
+  "id": "P1-ENDBEHAVIOR-AC2/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC2/T1": {
+  "id": "P1-ENDBEHAVIOR-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: stripe-trial.service/webhook controller/sync service implementation; e2e in __test__/e2e/stripe-trial.e2e-spec.ts & stripe-webhook.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC2/T2": {
+  "id": "P1-ENDBEHAVIOR-AC2/T2",
+  "verdict": "UNMET",
+  "evidence": "no test asserts no charge / no open invoice on pause"
+ }
+}

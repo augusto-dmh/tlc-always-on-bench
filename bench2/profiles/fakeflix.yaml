@@ -1,0 +1,28 @@
+harness_source: local
+repo_name: fakeflix
+app_dir: .
+instructions_file: AGENTS.md
+extension_dir: docs/harness
+default_branch: main
+branch_prefixes:
+  - feat
+  - fix
+language_code: en
+language_ui: en
+vcs_host: github
+vcs_repo: tech-leads-club/fakeflix
+pr_cli: gh
+ticket_system: none
+commands_run_on: host
+cmd_test_backend: yarn test:unit:all
+cmd_test_backend_filter: npx nx test:unit
+cmd_format_backend: yarn lint:fix:all
+backend_test_framework: jest
+ephemeral_patterns:
+  - .specs/
+role_orchestrator: bench deepseek high
+role_builder: bench deepseek high
+role_builder_risk: bench deepseek high
+role_verifier: bench deepseek high
+role_reviewer: bench deepseek high
+role_fixer: bench deepseek high

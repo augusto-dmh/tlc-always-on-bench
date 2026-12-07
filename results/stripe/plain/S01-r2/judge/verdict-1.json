@@ -1,0 +1,322 @@
+{
+ "P0-START-AC1/I1": {
+  "id": "P0-START-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing/stripe/stripe-subscription.service.ts:53 startTrial creates Stripe trial sub and persists for user."
+ },
+ "P0-START-AC1/I2": {
+  "id": "P0-START-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing/stripe/stripe.client.ts:53-63 creates trial with no payment method params."
+ },
+ "P0-START-AC1/I3": {
+  "id": "P0-START-AC1/I3",
+  "verdict": "MET",
+  "evidence": "subscription.dto.ts SubscriptionResponseDto exposes status; controller returns it (subscription.controller.ts:99)."
+ },
+ "P0-START-AC1/I4": {
+  "id": "P0-START-AC1/I4",
+  "verdict": "MET",
+  "evidence": "subscription.dto.ts exposes trialEndsAt, set in sync.service.ts:119."
+ },
+ "P0-START-AC1/T1": {
+  "id": "P0-START-AC1/T1",
+  "verdict": "MET",
+  "evidence": "e2e:179-234 asserts no payment_method/default_payment_method in Stripe request body."
+ },
+ "P0-START-AC1/T2": {
+  "id": "P0-START-AC1/T2",
+  "verdict": "MET",
+  "evidence": "e2e:179 asserts status Trialing in response."
+ },
+ "P0-START-AC1/T3": {
+  "id": "P0-START-AC1/T3",
+  "verdict": "UNMET",
+  "evidence": "e2e only asserts trialEndsAt: expect.any(String) (stripe-trial.e2e-spec.ts:199), not the value."
+ },
+ "P0-START-AC2/I1": {
+  "id": "P0-START-AC2/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC2/I2": {
+  "id": "P0-START-AC2/I2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC2/T1": {
+  "id": "P0-START-AC2/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC2/T2": {
+  "id": "P0-START-AC2/T2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC2/T3": {
+  "id": "P0-START-AC2/T3",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC3/I1": {
+  "id": "P0-START-AC3/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC3/I2": {
+  "id": "P0-START-AC3/I2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC3/T1": {
+  "id": "P0-START-AC3/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC3/T2": {
+  "id": "P0-START-AC3/T2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC3/T3": {
+  "id": "P0-START-AC3/T3",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC4/I1": {
+  "id": "P0-START-AC4/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC4/T1": {
+  "id": "P0-START-AC4/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC4/T2": {
+  "id": "P0-START-AC4/T2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC5/I1": {
+  "id": "P0-START-AC5/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC5/I2": {
+  "id": "P0-START-AC5/I2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC5/T1": {
+  "id": "P0-START-AC5/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-START-AC5/T2": {
+  "id": "P0-START-AC5/T2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-STATUS-AC1/I1": {
+  "id": "P0-STATUS-AC1/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-STATUS-AC1/I2": {
+  "id": "P0-STATUS-AC1/I2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-STATUS-AC1/T1": {
+  "id": "P0-STATUS-AC1/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-STATUS-AC1/T2": {
+  "id": "P0-STATUS-AC1/T2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-STATUS-AC2/I1": {
+  "id": "P0-STATUS-AC2/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-STATUS-AC2/I2": {
+  "id": "P0-STATUS-AC2/I2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-STATUS-AC2/T1": {
+  "id": "P0-STATUS-AC2/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-STATUS-AC3/I1": {
+  "id": "P0-STATUS-AC3/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-STATUS-AC3/T1": {
+  "id": "P0-STATUS-AC3/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-CANCEL-AC1/I1": {
+  "id": "P0-CANCEL-AC1/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-CANCEL-AC1/I2": {
+  "id": "P0-CANCEL-AC1/I2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-CANCEL-AC1/T1": {
+  "id": "P0-CANCEL-AC1/T1",
+  "verdict": "UNMET",
+  "evidence": "No unit test or isDone assertion that Stripe cancel is invoked on immediate cancel; only inferred from mocked response (e2e:439)."
+ },
+ "P0-CANCEL-AC1/T2": {
+  "id": "P0-CANCEL-AC1/T2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-CANCEL-AC2/I1": {
+  "id": "P0-CANCEL-AC2/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-CANCEL-AC2/I2": {
+  "id": "P0-CANCEL-AC2/I2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-CANCEL-AC2/I3": {
+  "id": "P0-CANCEL-AC2/I3",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-CANCEL-AC2/T1": {
+  "id": "P0-CANCEL-AC2/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-CANCEL-AC2/T2": {
+  "id": "P0-CANCEL-AC2/T2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-CANCEL-AC3/I1": {
+  "id": "P0-CANCEL-AC3/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-CANCEL-AC3/I2": {
+  "id": "P0-CANCEL-AC3/I2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-CANCEL-AC3/T1": {
+  "id": "P0-CANCEL-AC3/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-CANCEL-AC4/I1": {
+  "id": "P0-CANCEL-AC4/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P0-CANCEL-AC4/T1": {
+  "id": "P0-CANCEL-AC4/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-WARN-AC1/I1": {
+  "id": "P1-WARN-AC1/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-WARN-AC1/I2": {
+  "id": "P1-WARN-AC1/I2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-WARN-AC1/I3": {
+  "id": "P1-WARN-AC1/I3",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-WARN-AC1/T1": {
+  "id": "P1-WARN-AC1/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-WARN-AC1/T2": {
+  "id": "P1-WARN-AC1/T2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-WARN-AC1/T3": {
+  "id": "P1-WARN-AC1/T3",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-WARN-AC2/I1": {
+  "id": "P1-WARN-AC2/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-WARN-AC2/T1": {
+  "id": "P1-WARN-AC2/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-WARN-AC3/I1": {
+  "id": "P1-WARN-AC3/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-WARN-AC3/T1": {
+  "id": "P1-WARN-AC3/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-ENDBEHAVIOR-AC1/I1": {
+  "id": "P1-ENDBEHAVIOR-AC1/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-ENDBEHAVIOR-AC1/I2": {
+  "id": "P1-ENDBEHAVIOR-AC1/I2",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-ENDBEHAVIOR-AC1/T1": {
+  "id": "P1-ENDBEHAVIOR-AC1/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-ENDBEHAVIOR-AC2/I1": {
+  "id": "P1-ENDBEHAVIOR-AC2/I1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-ENDBEHAVIOR-AC2/I2": {
+  "id": "P1-ENDBEHAVIOR-AC2/I2",
+  "verdict": "UNMET",
+  "evidence": "No code/handling that ensures no charge or open invoices on pause; relies implicitly on Stripe."
+ },
+ "P1-ENDBEHAVIOR-AC2/T1": {
+  "id": "P1-ENDBEHAVIOR-AC2/T1",
+  "verdict": "MET",
+  "evidence": "Implemented in billing stripe/subscription code and asserted in package/billing/__test__/e2e/stripe-trial.e2e-spec.ts (webhook/trial/cancel tests); see stripe-subscription.service.ts, stripe-webhook.controller.ts:153."
+ },
+ "P1-ENDBEHAVIOR-AC2/T2": {
+  "id": "P1-ENDBEHAVIOR-AC2/T2",
+  "verdict": "UNMET",
+  "evidence": "No test asserts no charge/open invoice on pause."
+ }
+}

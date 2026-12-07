@@ -1,0 +1,3037 @@
+diff --git a/.env.local b/.env.local
+index ab3e396..970d256 100644
+--- a/.env.local
++++ b/.env.local
+@@ -57,3 +57,9 @@ ANALYTICS_DATABASE_PASSWORD=postgres
+ ANALYTICS_DATABASE_NAME=fakeflix_test
+ ANALYTICS_REDIS_HOST=localhost
+ ANALYTICS_REDIS_PORT=6379
++
++
++#Stripe (test values; real keys come from the environment)
++STRIPE_SECRET_KEY=sk_test_fakeflix
++STRIPE_WEBHOOK_SECRET=whsec_fakeflix
++IDENTITY_API_URL=http://localhost:3000
+diff --git a/app/billing-api/.env.local b/app/billing-api/.env.local
+index 63cc395..2fa7d1e 100644
+--- a/app/billing-api/.env.local
++++ b/app/billing-api/.env.local
+@@ -9,4 +9,9 @@ BILLING_DATABASE_PORT=5432
+ BILLING_DATABASE_USERNAME=postgres
+ BILLING_DATABASE_PASSWORD=postgres
+ BILLING_DATABASE_NAME=fakeflix_test
+-BILLING_DATABASE_URL=postgresql://${DATABASE_USERNAME}:${DATABASE_PASSWORD}@${DATABASE_HOST}:${DATABASE_PORT}/${DATABASE_NAME}
+\ No newline at end of file
++BILLING_DATABASE_URL=postgresql://${DATABASE_USERNAME}:${DATABASE_PASSWORD}@${DATABASE_HOST}:${DATABASE_PORT}/${DATABASE_NAME}
++
++#Stripe (test values; real keys come from the environment)
++STRIPE_SECRET_KEY=sk_test_fakeflix
++STRIPE_WEBHOOK_SECRET=whsec_fakeflix
++IDENTITY_API_URL=http://localhost:3000
+diff --git a/app/billing-api/main.ts b/app/billing-api/main.ts
+index 2e13527..18be2a9 100644
+--- a/app/billing-api/main.ts
++++ b/app/billing-api/main.ts
+@@ -9,7 +9,7 @@ import { BillingApiConfig } from './config';
+ async function bootstrap() {
+   const logger = LoggerFactory('billing-api');
+   initializeTransactionalContext();
+-  const app = await NestFactory.create(BillingApiModule, { bufferLogs: true });
++  const app = await NestFactory.create(BillingApiModule, { bufferLogs: true, rawBody: true });
+   const configService = app.get<ConfigService<BillingApiConfig>>(ConfigService);
+   const port = configService.get('billingApi.port');
+ 
+diff --git a/package.json b/package.json
+index 1b4588b..9b81d52 100644
+--- a/package.json
++++ b/package.json
+@@ -59,6 +59,7 @@
+     "postgres": "^3.4.4",
+     "reflect-metadata": "^0.1.13",
+     "rxjs": "^7.8.1",
++    "stripe": "^23.2.0",
+     "tslib": "^2.3.0",
+     "typeorm": "^0.3.20",
+     "typeorm-extension": "^3.5.0",
+diff --git a/package/billing/__test__/e2e/stripe-subscription-management.e2e-spec.ts b/package/billing/__test__/e2e/stripe-subscription-management.e2e-spec.ts
+new file mode 100644
+index 0000000..dc55a12
+--- /dev/null
++++ b/package/billing/__test__/e2e/stripe-subscription-management.e2e-spec.ts
+@@ -0,0 +1,350 @@
++import { faker } from '@faker-js/faker';
++import { HttpStatus, INestApplication } from '@nestjs/common';
++import { TestingModule } from '@nestjs/testing';
++import { createNestApp, Tables } from '@tlc/shared-lib/test';
++import { ConfigModule, ConfigService } from '@tlc/shared-module/config';
++import { randomUUID } from 'crypto';
++import knex, { Knex } from 'knex';
++import nock from 'nock';
++import request from 'supertest';
++import { billingConfigFactory, BillingModule } from '../../billing.module';
++import { BillingConfig } from '../../config';
++import { SubscriptionStatus } from '../../subscription/subscription.types';
++import { planFactory } from '../factory/plan.test-factory';
++import { subscriptionFactory } from '../factory/subscription.test-factory';
++import { formBody, STRIPE_API, stripeSubscription } from '../stripe-nock.helper';
++
++let mockUserId = faker.string.uuid();
++jest.mock('jsonwebtoken', () => ({
++  verify: jest.fn(
++    (
++      token: string,
++      _secret: string,
++      _options: unknown,
++      callback: (err: Error | null, decoded: unknown) => void
++    ) => {
++      if (token === 'bad-token') return callback(new Error('invalid'), null);
++      callback(null, { sub: mockUserId });
++    }
++  ),
++}));
++
++describe('Stripe-backed subscription management e2e test', () => {
++  let app: INestApplication;
++  let module: TestingModule;
++  let db: Knex;
++
++  const auth = (req: request.Test) => req.set('Authorization', 'Bearer fake-token');
++
++  const insertSubscription = async (overrides: Record<string, unknown> = {}) => {
++    const plan = planFactory.build({ currency: 'USD' });
++    await db(Tables.Plan).insert(plan);
++    const subscription = subscriptionFactory.build({
++      userId: mockUserId,
++      planId: plan.id,
++      status: SubscriptionStatus.Trialing,
++      trialEndsAt: new Date('2023-01-08T00:00:00Z'),
++      stripeSubscriptionId: 'sub_123',
++      stripeCustomerId: 'cus_123',
++      ...overrides,
++    });
++    await db(Tables.Subscription).insert(subscription);
++    return subscription;
++  };
++
++  beforeAll(async () => {
++    nock.disableNetConnect();
++    nock.enableNetConnect('127.0.0.1');
++    const setup = await createNestApp([
++      ConfigModule.forRoot({ load: [billingConfigFactory] }),
++      BillingModule,
++    ]);
++    app = setup.app;
++    module = setup.module;
++    const configService = module.get<ConfigService<BillingConfig>>(ConfigService);
++    db = knex({
++      client: 'pg',
++      connection: `${configService.get('billing.database.url')}`,
++      searchPath: ['public'],
++    });
++  });
++
++  beforeEach(() => {
++    mockUserId = faker.string.uuid();
++  });
++
++  afterEach(async () => {
++    nock.cleanAll();
++    await db(Tables.Subscription).del();
++    await db(Tables.Plan).del();
++  });
++
++  afterAll(async () => {
++    await db.destroy();
++    await app.close();
++    await module.close();
++    nock.enableNetConnect();
++  });
++
++  describe('GET /subscription/me', () => {
++    it.each([
++      [SubscriptionStatus.Trialing],
++      [SubscriptionStatus.Active],
++      [SubscriptionStatus.Paused],
++      [SubscriptionStatus.Cancelled],
++    ])('returns status %s, trialEndsAt and cancelAtPeriodEnd (S2.1)', async (status) => {
++      await insertSubscription({ status });
++
++      const res = await auth(request(app.getHttpServer()).get('/subscription/me'));
++
++      expect(res.status).toBe(HttpStatus.OK);
++      expect(res.body).toMatchObject({
++        userId: mockUserId,
++        status,
++        cancelAtPeriodEnd: false,
++      });
++      expect(res.body.trialEndsAt).toBe('2023-01-08T00:00:00.000Z');
++    });
++
++    it('returns trialEndsAt null when there is none (S2.1)', async () => {
++      await insertSubscription({ trialEndsAt: null, status: SubscriptionStatus.Active });
++
++      const res = await auth(request(app.getHttpServer()).get('/subscription/me'));
++
++      expect(res.body.trialEndsAt).toBeNull();
++    });
++
++    it('answers 404 "No subscription found" when the user has none (S2.2)', async () => {
++      const res = await auth(request(app.getHttpServer()).get('/subscription/me'));
++
++      expect(res.status).toBe(HttpStatus.NOT_FOUND);
++      expect(res.body.message).toBe('No subscription found');
++    });
++
++    it('answers 401 without a valid token (S2.3)', async () => {
++      const none = await request(app.getHttpServer()).get('/subscription/me');
++      const bad = await request(app.getHttpServer())
++        .get('/subscription/me')
++        .set('Authorization', 'Bearer bad-token');
++
++      expect(none.status).toBe(HttpStatus.UNAUTHORIZED);
++      expect(bad.status).toBe(HttpStatus.UNAUTHORIZED);
++    });
++
++    it("returns only the caller's subscription (S2.4)", async () => {
++      const mine = await insertSubscription({ stripeSubscriptionId: 'sub_mine' });
++      await insertSubscription({
++        userId: faker.string.uuid(),
++        stripeSubscriptionId: 'sub_other',
++      });
++
++      const res = await auth(request(app.getHttpServer()).get('/subscription/me'));
++
++      expect(res.body.id).toBe(mine.id);
++    });
++
++    it('reports Paused as not active on the public active route (S2.5)', async () => {
++      await insertSubscription({ status: SubscriptionStatus.Paused });
++
++      const res = await request(app.getHttpServer()).get(
++        `/subscription/user/${mockUserId}/active`
++      );
++
++      expect(res.body).toEqual({ isActive: false });
++    });
++
++    it('reports Trialing as active on the public active route (S1.10)', async () => {
++      await insertSubscription();
++
++      const res = await request(app.getHttpServer()).get(
++        `/subscription/user/${mockUserId}/active`
++      );
++
++      expect(res.body).toEqual({ isActive: true });
++    });
++  });
++
++  describe('DELETE /subscription/:id', () => {
++    it('cancels in Stripe first, then marks the row Cancelled (S3.1)', async () => {
++      const subscription = await insertSubscription();
++      const stripe = nock(STRIPE_API)
++        .delete('/v1/subscriptions/sub_123')
++        .reply(200, stripeSubscription({ status: 'canceled' }));
++
++      const res = await auth(
++        request(app.getHttpServer()).delete(`/subscription/${subscription.id}`)
++      );
++
++      expect(res.status).toBe(HttpStatus.OK);
++      expect(res.body.status).toBe(SubscriptionStatus.Cancelled);
++      expect(stripe.isDone()).toBe(true);
++      const row = await db(Tables.Subscription).where({ id: subscription.id }).first();
++      expect(row.status).toBe(SubscriptionStatus.Cancelled);
++      expect(row.canceledAt).not.toBeNull();
++      expect(row.endDate).not.toBeNull();
++    });
++
++    it('succeeds when Stripe already cancelled the subscription (resource_missing)', async () => {
++      const subscription = await insertSubscription();
++      nock(STRIPE_API)
++        .delete('/v1/subscriptions/sub_123')
++        .reply(404, {
++          error: { code: 'resource_missing', message: 'No such subscription' },
++        });
++      const retrieve = nock(STRIPE_API)
++        .get('/v1/subscriptions/sub_123')
++        .reply(200, stripeSubscription({ status: 'canceled' }));
++
++      const res = await auth(
++        request(app.getHttpServer()).delete(`/subscription/${subscription.id}`)
++      );
++
++      expect(res.status).toBe(HttpStatus.OK);
++      expect(retrieve.isDone()).toBe(true);
++      const row = await db(Tables.Subscription).where({ id: subscription.id }).first();
++      expect(row.status).toBe(SubscriptionStatus.Cancelled);
++    });
++
++    it("answers 404 and calls no Stripe for someone else's subscription or a random id (S3.3)", async () => {
++      const other = await insertSubscription({ userId: faker.string.uuid() });
++      const stripe = nock(STRIPE_API).delete(/.*/).reply(200, stripeSubscription());
++
++      const foreign = await auth(
++        request(app.getHttpServer()).delete(`/subscription/${other.id}`)
++      );
++      const random = await auth(
++        request(app.getHttpServer()).delete(`/subscription/${randomUUID()}`)
++      );
++
++      expect(foreign.status).toBe(HttpStatus.NOT_FOUND);
++      expect(random.status).toBe(HttpStatus.NOT_FOUND);
++      expect(stripe.isDone()).toBe(false);
++    });
++
++    it('answers 502 and leaves the row unchanged when Stripe is unreachable (S3.4)', async () => {
++      const subscription = await insertSubscription();
++      nock(STRIPE_API)
++        .delete('/v1/subscriptions/sub_123')
++        .times(3)
++        .reply(500, { error: { message: 'boom' } });
++
++      const res = await auth(
++        request(app.getHttpServer()).delete(`/subscription/${subscription.id}`)
++      );
++
++      expect(res.status).toBe(HttpStatus.BAD_GATEWAY);
++      const row = await db(Tables.Subscription).where({ id: subscription.id }).first();
++      expect(row.status).toBe(SubscriptionStatus.Trialing);
++      expect(row.canceledAt).toBeNull();
++    }, 30000);
++
++    it('answers 400 for an already Cancelled subscription and calls no Stripe (S3.5)', async () => {
++      const subscription = await insertSubscription({
++        status: SubscriptionStatus.Cancelled,
++      });
++      const stripe = nock(STRIPE_API).delete(/.*/).reply(200, stripeSubscription());
++
++      const res = await auth(
++        request(app.getHttpServer()).delete(`/subscription/${subscription.id}`)
++      );
++
++      expect(res.status).toBe(HttpStatus.BAD_REQUEST);
++      expect(stripe.isDone()).toBe(false);
++    });
++
++    it('cancels a legacy subscription without any Stripe call (S3.6)', async () => {
++      const subscription = await insertSubscription({
++        stripeSubscriptionId: null,
++        stripeCustomerId: null,
++        status: SubscriptionStatus.Active,
++      });
++      const stripe = nock(STRIPE_API).delete(/.*/).reply(200, stripeSubscription());
++
++      const res = await auth(
++        request(app.getHttpServer()).delete(`/subscription/${subscription.id}`)
++      );
++
++      expect(res.status).toBe(HttpStatus.OK);
++      expect(res.body.status).toBe(SubscriptionStatus.Cancelled);
++      expect(stripe.isDone()).toBe(false);
++    });
++  });
++
++  describe('POST /subscription/:id/schedule-cancel', () => {
++    it('sets cancel_at_period_end in Stripe and keeps the status and access (S3.2)', async () => {
++      const subscription = await insertSubscription();
++      let sent: Record<string, string> = {};
++      nock(STRIPE_API)
++        .post('/v1/subscriptions/sub_123', (body) => {
++          sent = formBody(body);
++          return true;
++        })
++        .reply(200, stripeSubscription({ cancel_at_period_end: true }));
++
++      const res = await auth(
++        request(app.getHttpServer()).post(
++          `/subscription/${subscription.id}/schedule-cancel`
++        )
++      );
++
++      expect(res.status).toBe(HttpStatus.OK);
++      expect(res.body).toMatchObject({
++        cancelAtPeriodEnd: true,
++        status: SubscriptionStatus.Trialing,
++      });
++      expect(sent.cancel_at_period_end).toBe('true');
++      const active = await request(app.getHttpServer()).get(
++        `/subscription/user/${mockUserId}/active`
++      );
++      expect(active.body).toEqual({ isActive: true });
++    });
++
++    it("answers 404 and calls no Stripe for someone else's subscription (S3.3)", async () => {
++      const other = await insertSubscription({ userId: faker.string.uuid() });
++      const stripe = nock(STRIPE_API).post(/.*/).reply(200, stripeSubscription());
++
++      const res = await auth(
++        request(app.getHttpServer()).post(`/subscription/${other.id}/schedule-cancel`)
++      );
++
++      expect(res.status).toBe(HttpStatus.NOT_FOUND);
++      expect(stripe.isDone()).toBe(false);
++    });
++
++    it('answers 502 and leaves cancelAtPeriodEnd false when Stripe is unreachable (S3.4)', async () => {
++      const subscription = await insertSubscription();
++      nock(STRIPE_API)
++        .post('/v1/subscriptions/sub_123')
++        .times(3)
++        .reply(500, { error: { message: 'boom' } });
++
++      const res = await auth(
++        request(app.getHttpServer()).post(
++          `/subscription/${subscription.id}/schedule-cancel`
++        )
++      );
++
++      expect(res.status).toBe(HttpStatus.BAD_GATEWAY);
++      const row = await db(Tables.Subscription).where({ id: subscription.id }).first();
++      expect(row.cancelAtPeriodEnd).toBe(false);
++    }, 30000);
++
++    it('schedules a legacy subscription without any Stripe call (S3.6)', async () => {
++      const subscription = await insertSubscription({
++        stripeSubscriptionId: null,
++        status: SubscriptionStatus.Active,
++      });
++      const stripe = nock(STRIPE_API).post(/.*/).reply(200, stripeSubscription());
++
++      const res = await auth(
++        request(app.getHttpServer()).post(
++          `/subscription/${subscription.id}/schedule-cancel`
++        )
++      );
++
++      expect(res.status).toBe(HttpStatus.OK);
++      expect(res.body.cancelAtPeriodEnd).toBe(true);
++      expect(stripe.isDone()).toBe(false);
++    });
++  });
++});
+diff --git a/package/billing/__test__/e2e/stripe-trial.e2e-spec.ts b/package/billing/__test__/e2e/stripe-trial.e2e-spec.ts
+new file mode 100644
+index 0000000..3b375f6
+--- /dev/null
++++ b/package/billing/__test__/e2e/stripe-trial.e2e-spec.ts
+@@ -0,0 +1,414 @@
++import { faker } from '@faker-js/faker';
++import { HttpStatus, INestApplication, Logger } from '@nestjs/common';
++import { TestingModule } from '@nestjs/testing';
++import { createNestApp, Tables } from '@tlc/shared-lib/test';
++import { ConfigModule, ConfigService } from '@tlc/shared-module/config';
++import knex, { Knex } from 'knex';
++import nock from 'nock';
++import request from 'supertest';
++import { billingConfigFactory, BillingModule } from '../../billing.module';
++import { BillingConfig } from '../../config';
++import { SubscriptionStatus } from '../../subscription/subscription.types';
++import { planFactory } from '../factory/plan.test-factory';
++import { subscriptionFactory } from '../factory/subscription.test-factory';
++import {
++  IDENTITY_API,
++  mockIdentityProfile,
++  mockStripeCustomer,
++  mockStripeSubscriptionCreate,
++  STRIPE_API,
++  stripeSubscription,
++  unix,
++} from '../stripe-nock.helper';
++
++let mockUserId = faker.string.uuid();
++jest.mock('jsonwebtoken', () => ({
++  verify: jest.fn(
++    (
++      _token: string,
++      _secret: string,
++      _options: unknown,
++      callback: (err: Error | null, decoded: unknown) => void
++    ) => {
++      if (_token === 'bad-token') return callback(new Error('invalid'), null);
++      callback(null, { sub: mockUserId });
++    }
++  ),
++}));
++
++describe('Stripe trial e2e test', () => {
++  let app: INestApplication;
++  let module: TestingModule;
++  let db: Knex;
++  const priceId = 'price_basic';
++
++  const postTrial = (body: Record<string, unknown>, token = 'fake-token') =>
++    request(app.getHttpServer())
++      .post('/subscription/trial')
++      .set('Authorization', `Bearer ${token}`)
++      .send(body);
++
++  const insertPlan = async () => {
++    const plan = planFactory.build({ currency: 'USD', stripePriceId: priceId });
++    await db(Tables.Plan).insert(plan);
++    return plan;
++  };
++
++  beforeAll(async () => {
++    nock.disableNetConnect();
++    nock.enableNetConnect('127.0.0.1');
++    const setup = await createNestApp([
++      ConfigModule.forRoot({ load: [billingConfigFactory] }),
++      BillingModule,
++    ]);
++    app = setup.app;
++    module = setup.module;
++    const configService = module.get<ConfigService<BillingConfig>>(ConfigService);
++    db = knex({
++      client: 'pg',
++      connection: `${configService.get('billing.database.url')}`,
++      searchPath: ['public'],
++    });
++  });
++
++  beforeEach(() => {
++    mockUserId = faker.string.uuid();
++  });
++
++  afterEach(async () => {
++    nock.cleanAll();
++    await db(Tables.Subscription).del();
++    await db(Tables.Plan).del();
++  });
++
++  afterAll(async () => {
++    await db.destroy();
++    await app.close();
++    await module.close();
++    nock.enableNetConnect();
++  });
++
++  it('starts a 7 day trial: customer and subscription in Stripe, Trialing row saved (AC1)', async () => {
++    const plan = await insertPlan();
++    const customer: { body?: Record<string, string> } = {};
++    const subscription: { body?: Record<string, string> } = {};
++    const identityHeaders: { authorization?: string } = {};
++    const identity = nock(IDENTITY_API)
++      .post('/graphql')
++      .reply(200, function () {
++        identityHeaders.authorization = this.req.headers.authorization as string;
++        return {
++          data: {
++            getProfile: {
++              email: 'ana@fakeflix.test',
++              firstName: 'Ana',
++              lastName: 'Silva',
++            },
++          },
++        };
++      });
++    mockStripeCustomer(customer);
++    mockStripeSubscriptionCreate(subscription);
++
++    const res = await postTrial({ priceId, trialDays: 7 });
++
++    expect(res.status).toBe(HttpStatus.CREATED);
++    expect(res.body).toMatchObject({
++      userId: mockUserId,
++      planId: plan.id,
++      status: SubscriptionStatus.Trialing,
++      cancelAtPeriodEnd: false,
++    });
++    expect(new Date(res.body.trialEndsAt).getTime()).toBe(
++      unix('2023-01-08T00:00:00Z') * 1000
++    );
++    expect(identity.isDone()).toBe(true);
++    expect(identityHeaders.authorization).toBe('Bearer fake-token');
++    expect(customer.body).toMatchObject({
++      email: 'ana@fakeflix.test',
++      name: 'Ana Silva',
++    });
++    expect(subscription.body).toMatchObject({
++      customer: 'cus_123',
++      trial_period_days: '7',
++      'trial_settings[end_behavior][missing_payment_method]': 'pause',
++      'items[0][price]': priceId,
++    });
++    expect(subscription.body).not.toHaveProperty('default_payment_method');
++    const row = await db(Tables.Subscription).where({ userId: mockUserId }).first();
++    expect(row).toMatchObject({
++      status: SubscriptionStatus.Trialing,
++      stripeSubscriptionId: 'sub_123',
++      stripeCustomerId: 'cus_123',
++    });
++  });
++
++  it('sends trial_period_days=14 when trialDays is omitted (AC2)', async () => {
++    await insertPlan();
++    const subscription: { body?: Record<string, string> } = {};
++    mockIdentityProfile();
++    mockStripeCustomer();
++    mockStripeSubscriptionCreate(subscription);
++
++    const res = await postTrial({ priceId });
++
++    expect(res.status).toBe(HttpStatus.CREATED);
++    expect(subscription.body?.trial_period_days).toBe('14');
++  });
++
++  it('sends the idempotency keys derived from the user id (AC7)', async () => {
++    await insertPlan();
++    const customer: { headers?: Record<string, unknown> } = {};
++    const subscription: { headers?: Record<string, unknown> } = {};
++    mockIdentityProfile();
++    mockStripeCustomer(customer);
++    mockStripeSubscriptionCreate(subscription);
++
++    await postTrial({ priceId });
++
++    expect(customer.headers?.['idempotency-key']).toBe(`trial-customer-${mockUserId}`);
++    expect(subscription.headers?.['idempotency-key']).toBe(
++      `trial-subscription-${mockUserId}-${priceId}-14`
++    );
++  });
++
++  it.each([
++    ['0', 0],
++    ['31', 31],
++    ['7.5', 7.5],
++    ['abc', 'abc'],
++  ])(
++    'rejects trialDays %s with 400 and calls neither Stripe nor Identity (AC3)',
++    async (_l, trialDays) => {
++      await insertPlan();
++      const identity = mockIdentityProfile();
++      const stripe = mockStripeCustomer();
++
++      const res = await postTrial({ priceId, trialDays });
++
++      expect(res.status).toBe(HttpStatus.BAD_REQUEST);
++      expect(identity.isDone()).toBe(false);
++      expect(stripe.isDone()).toBe(false);
++    }
++  );
++
++  it.each([1, 30])('accepts the boundary trialDays=%s (AC3)', async (trialDays) => {
++    await insertPlan();
++    const subscription: { body?: Record<string, string> } = {};
++    mockIdentityProfile();
++    mockStripeCustomer();
++    mockStripeSubscriptionCreate(subscription);
++
++    const res = await postTrial({ priceId, trialDays });
++
++    expect(res.status).toBe(HttpStatus.CREATED);
++    expect(subscription.body?.trial_period_days).toBe(String(trialDays));
++  });
++
++  it('answers 409 with the existing subscription when the user had a cancelled trial, without calling Stripe (AC4)', async () => {
++    const plan = await insertPlan();
++    const existing = subscriptionFactory.build({
++      userId: mockUserId,
++      planId: plan.id,
++      status: SubscriptionStatus.Cancelled,
++    });
++    await db(Tables.Subscription).insert(existing);
++    const identity = mockIdentityProfile();
++
++    const res = await postTrial({ priceId });
++
++    expect(res.status).toBe(HttpStatus.CONFLICT);
++    expect(res.body.subscription).toMatchObject({ id: existing.id, status: 'Cancelled' });
++    expect(identity.isDone()).toBe(false);
++  });
++
++  it('lets a different user start a trial on the same plan (AC4)', async () => {
++    const plan = await insertPlan();
++    await db(Tables.Subscription).insert(
++      subscriptionFactory.build({ userId: faker.string.uuid(), planId: plan.id })
++    );
++    mockIdentityProfile();
++    mockStripeCustomer();
++    mockStripeSubscriptionCreate();
++
++    const res = await postTrial({ priceId });
++
++    expect(res.status).toBe(HttpStatus.CREATED);
++  });
++
++  it('answers 404 for an unknown priceId without calling Stripe or Identity (AC5)', async () => {
++    await insertPlan();
++    const identity = mockIdentityProfile();
++
++    const res = await postTrial({ priceId: 'price_unknown' });
++
++    expect(res.status).toBe(HttpStatus.NOT_FOUND);
++    expect(identity.isDone()).toBe(false);
++  });
++
++  it('answers 401 without a valid bearer token (AC6)', async () => {
++    const noHeader = await request(app.getHttpServer())
++      .post('/subscription/trial')
++      .send({ priceId });
++    const badToken = await postTrial({ priceId }, 'bad-token');
++
++    expect(noHeader.status).toBe(HttpStatus.UNAUTHORIZED);
++    expect(badToken.status).toBe(HttpStatus.UNAUTHORIZED);
++  });
++
++  it('answers 502 and makes no Stripe call when Identity is unreachable (AC8)', async () => {
++    await insertPlan();
++    nock(IDENTITY_API).post('/graphql').reply(500);
++    const stripe = mockStripeCustomer();
++
++    const res = await postTrial({ priceId });
++
++    expect(res.status).toBe(HttpStatus.BAD_GATEWAY);
++    expect(stripe.isDone()).toBe(false);
++    expect(await db(Tables.Subscription).count()).toEqual([{ count: '0' }]);
++  });
++
++  it('answers 502 with zero rows when Stripe fails after the customer was created, and a retry succeeds (AC8)', async () => {
++    await insertPlan();
++    mockIdentityProfile();
++    mockStripeCustomer();
++    nock(STRIPE_API)
++      .post('/v1/subscriptions')
++      .times(3)
++      .reply(500, { error: { message: 'boom' } });
++
++    const failed = await postTrial({ priceId });
++
++    expect(failed.status).toBe(HttpStatus.BAD_GATEWAY);
++    expect(await db(Tables.Subscription).count()).toEqual([{ count: '0' }]);
++
++    mockIdentityProfile();
++    mockStripeCustomer();
++    mockStripeSubscriptionCreate();
++    const retried = await postTrial({ priceId });
++    expect(retried.status).toBe(HttpStatus.CREATED);
++  }, 30000);
++
++  it('cancels the Stripe subscription and leaves no row when saving fails (AC9)', async () => {
++    await insertPlan();
++    mockIdentityProfile();
++    mockStripeCustomer();
++    // Stripe answers a subscription id that another row already holds: the unique index
++    // on stripeSubscriptionId makes the save fail for a reason that is not a user race.
++    const otherPlan = planFactory.build({
++      currency: 'USD',
++      stripePriceId: 'price_other',
++    });
++    await db(Tables.Plan).insert(otherPlan);
++    await db(Tables.Subscription).insert(
++      subscriptionFactory.build({
++        userId: faker.string.uuid(),
++        planId: otherPlan.id,
++        stripeSubscriptionId: 'sub_dup',
++      })
++    );
++    mockStripeSubscriptionCreate(undefined, stripeSubscription({ id: 'sub_dup' }));
++    const cancel = nock(STRIPE_API)
++      .delete('/v1/subscriptions/sub_dup')
++      .reply(200, stripeSubscription({ id: 'sub_dup', status: 'canceled' }));
++
++    const res = await postTrial({ priceId });
++
++    expect(res.status).toBe(HttpStatus.INTERNAL_SERVER_ERROR);
++    expect(cancel.isDone()).toBe(true);
++    const rows = await db(Tables.Subscription).where({ userId: mockUserId });
++    expect(rows).toHaveLength(0);
++  });
++
++  it('does not save a cancelled subscription when Stripe replays the first answer after a compensation (AC7, AC9)', async () => {
++    await insertPlan();
++    mockIdentityProfile();
++    mockStripeCustomer();
++    // Stripe replays the original (trialing) answer of the compensated attempt ...
++    nock(STRIPE_API)
++      .post('/v1/subscriptions')
++      .reply(200, stripeSubscription({ id: 'sub_dead' }), {
++        'Idempotent-Replayed': 'true',
++      });
++    // ... but the subscription is dead by now.
++    nock(STRIPE_API)
++      .get('/v1/subscriptions/sub_dead')
++      .reply(200, stripeSubscription({ id: 'sub_dead', status: 'canceled' }));
++    const fresh: { headers?: Record<string, unknown> } = {};
++    nock(STRIPE_API)
++      .post('/v1/subscriptions')
++      .reply(200, function () {
++        fresh.headers = this.req.headers;
++        return stripeSubscription({ id: 'sub_fresh' });
++      });
++
++    const res = await postTrial({ priceId });
++
++    expect(res.status).toBe(HttpStatus.CREATED);
++    expect(fresh.headers?.['idempotency-key']).toBe(
++      `trial-subscription-${mockUserId}-${priceId}-14-after-sub_dead`
++    );
++    const row = await db(Tables.Subscription).where({ userId: mockUserId }).first();
++    expect(row).toMatchObject({
++      status: SubscriptionStatus.Trialing,
++      stripeSubscriptionId: 'sub_fresh',
++    });
++  });
++
++  it('never puts the Stripe secret key in the response or in the logs (S1.11)', async () => {
++    await insertPlan();
++    const logged: string[] = [];
++    const spies = (['log', 'warn', 'error'] as const).map((level) =>
++      jest.spyOn(Logger.prototype, level).mockImplementation((...args) => {
++        logged.push(args.map(String).join(' '));
++      })
++    );
++    mockIdentityProfile();
++    mockStripeCustomer();
++    nock(STRIPE_API)
++      .post('/v1/subscriptions')
++      .times(3)
++      .reply(500, { error: { message: 'boom' } });
++
++    const failed = await postTrial({ priceId });
++    spies.forEach((spy) => spy.mockRestore());
++
++    const secretKey = module
++      .get<ConfigService<BillingConfig>>(ConfigService)
++      .get('billing.stripe.secretKey');
++    expect(failed.status).toBe(HttpStatus.BAD_GATEWAY);
++    expect(logged.length).toBeGreaterThan(0);
++    expect(JSON.stringify(failed.body)).not.toContain(secretKey);
++    expect(logged.join('\n')).not.toContain(secretKey);
++  }, 30000);
++
++  it('keeps the Stripe subscription when a concurrent start of the same user wins (AC7)', async () => {
++    const plan = await insertPlan();
++    mockIdentityProfile();
++    mockStripeCustomer();
++    // The competing request commits its row while our Stripe call is in flight, so our
++    // pre-check passed and only the partial unique index on userId stops the second row.
++    nock(STRIPE_API)
++      .post('/v1/subscriptions')
++      .reply(200, async () => {
++        await db(Tables.Subscription).insert(
++          subscriptionFactory.build({
++            userId: mockUserId,
++            planId: plan.id,
++            stripeSubscriptionId: 'sub_winner',
++          })
++        );
++        return stripeSubscription();
++      });
++    const cancel = nock(STRIPE_API)
++      .delete(/\/v1\/subscriptions\/.*/)
++      .reply(200, stripeSubscription({ status: 'canceled' }));
++
++    const res = await postTrial({ priceId });
++
++    expect(res.status).toBe(HttpStatus.CONFLICT);
++    expect(cancel.isDone()).toBe(false);
++    const rows = await db(Tables.Subscription).where({ userId: mockUserId });
++    expect(rows).toHaveLength(1);
++  });
++});
+diff --git a/package/billing/__test__/e2e/stripe-webhook.e2e-spec.ts b/package/billing/__test__/e2e/stripe-webhook.e2e-spec.ts
+new file mode 100644
+index 0000000..c961804
+--- /dev/null
++++ b/package/billing/__test__/e2e/stripe-webhook.e2e-spec.ts
+@@ -0,0 +1,391 @@
++import { faker } from '@faker-js/faker';
++import { HttpStatus, INestApplication, Logger } from '@nestjs/common';
++import { EventEmitter2 } from '@nestjs/event-emitter';
++import { TestingModule } from '@nestjs/testing';
++import { createNestApp, Tables } from '@tlc/shared-lib/test';
++import { ConfigModule, ConfigService } from '@tlc/shared-module/config';
++import knex, { Knex } from 'knex';
++import nock from 'nock';
++import Stripe from 'stripe';
++import request from 'supertest';
++import { billingConfigFactory, BillingModule } from '../../billing.module';
++import { BillingConfig } from '../../config';
++import { SubscriptionStatus } from '../../subscription/subscription.types';
++import { planFactory } from '../factory/plan.test-factory';
++import { subscriptionFactory } from '../factory/subscription.test-factory';
++import { STRIPE_API, stripeSubscription, unix } from '../stripe-nock.helper';
++
++describe('Stripe webhook e2e test', () => {
++  let app: INestApplication;
++  let module: TestingModule;
++  let db: Knex;
++  let secret: string;
++  const emitted: { name: string; payload: any }[] = [];
++  const userId = faker.string.uuid();
++
++  const deliver = (
++    event: { id: string; type: string; subscriptionId?: string; created?: number },
++    options: { signature?: string | null; secret?: string; timestamp?: number } = {}
++  ) => {
++    const payload = JSON.stringify({
++      id: event.id,
++      object: 'event',
++      type: event.type,
++      created: event.created ?? Math.floor(Date.now() / 1000),
++      data: { object: { id: event.subscriptionId ?? 'sub_123', object: 'subscription' } },
++    });
++    const header =
++      options.signature === undefined
++        ? new Stripe('sk_test').webhooks.generateTestHeaderString({
++            payload,
++            secret: options.secret ?? secret,
++            timestamp: options.timestamp,
++          })
++        : options.signature;
++    const req = request(app.getHttpServer())
++      .post('/webhooks/stripe')
++      .set('Content-Type', 'application/json');
++    if (header) req.set('Stripe-Signature', header);
++    return req.send(payload);
++  };
++
++  const mockRetrieve = (response: Record<string, unknown>, id = 'sub_123') =>
++    nock(STRIPE_API).get(`/v1/subscriptions/${id}`).reply(200, response);
++
++  const insertSubscription = async (overrides: Record<string, unknown> = {}) => {
++    const plan = planFactory.build({ currency: 'USD' });
++    await db(Tables.Plan).insert(plan);
++    const subscription = subscriptionFactory.build({
++      userId,
++      planId: plan.id,
++      status: SubscriptionStatus.Trialing,
++      stripeSubscriptionId: 'sub_123',
++      stripeCustomerId: 'cus_123',
++      ...overrides,
++    });
++    await db(Tables.Subscription).insert(subscription);
++    return subscription;
++  };
++
++  const row = (id: string) => db(Tables.Subscription).where({ id }).first();
++  const recordedEvents = () => db(Tables.StripeWebhookEvent).select();
++
++  beforeAll(async () => {
++    nock.disableNetConnect();
++    nock.enableNetConnect('127.0.0.1');
++    const setup = await createNestApp([
++      ConfigModule.forRoot({ load: [billingConfigFactory] }),
++      BillingModule,
++    ]);
++    app = setup.app;
++    module = setup.module;
++    const configService = module.get<ConfigService<BillingConfig>>(ConfigService);
++    secret = configService.get('billing.stripe.webhookSecret');
++    db = knex({
++      client: 'pg',
++      connection: `${configService.get('billing.database.url')}`,
++      searchPath: ['public'],
++    });
++    module.get(EventEmitter2).onAny((name: string, payload: unknown) => {
++      emitted.push({ name: String(name), payload });
++    });
++  });
++
++  beforeEach(() => {
++    emitted.length = 0;
++  });
++
++  afterEach(async () => {
++    nock.cleanAll();
++    await db(Tables.StripeWebhookEvent).del();
++    await db(Tables.Subscription).del();
++    await db(Tables.Plan).del();
++  });
++
++  afterAll(async () => {
++    await db.destroy();
++    await app.close();
++    await module.close();
++    nock.enableNetConnect();
++  });
++
++  it.each([
++    ['trialing', SubscriptionStatus.Trialing],
++    ['active', SubscriptionStatus.Active],
++    ['paused', SubscriptionStatus.Paused],
++    ['canceled', SubscriptionStatus.Cancelled],
++    ['past_due', SubscriptionStatus.PastDue],
++    ['unpaid', SubscriptionStatus.Suspended],
++    ['incomplete', SubscriptionStatus.Inactive],
++    ['incomplete_expired', SubscriptionStatus.Expired],
++  ])('maps Stripe %s to %s and answers 200 (S4.1)', async (stripeStatus, expected) => {
++    const subscription = await insertSubscription({ status: SubscriptionStatus.PastDue });
++    mockRetrieve(stripeSubscription({ status: stripeStatus }));
++
++    const res = await deliver({ id: 'evt_1', type: 'customer.subscription.updated' });
++
++    expect(res.status).toBe(HttpStatus.OK);
++    expect(res.body).toEqual({ received: true });
++    expect((await row(subscription.id)).status).toBe(expected);
++  });
++
++  it('writes trialEndsAt, cancelAtPeriodEnd, canceledAt, endDate and period dates (S4.1)', async () => {
++    const subscription = await insertSubscription();
++    mockRetrieve(
++      stripeSubscription({
++        status: 'canceled',
++        cancel_at_period_end: true,
++        canceled_at: unix('2023-01-05T00:00:00Z'),
++        ended_at: unix('2023-01-05T00:00:00Z'),
++      })
++    );
++
++    await deliver({ id: 'evt_2', type: 'customer.subscription.deleted' });
++
++    const saved = await row(subscription.id);
++    expect(saved.cancelAtPeriodEnd).toBe(true);
++    expect(new Date(saved.canceledAt).toISOString()).toBe('2023-01-05T00:00:00.000Z');
++    expect(new Date(saved.endDate).toISOString()).toBe('2023-01-05T00:00:00.000Z');
++    expect(new Date(saved.trialEndsAt).toISOString()).toBe('2023-01-08T00:00:00.000Z');
++    expect(new Date(saved.currentPeriodEnd).toISOString()).toBe(
++      '2023-01-08T00:00:00.000Z'
++    );
++  });
++
++  it.each([
++    ['missing', null],
++    ['wrong', 't=1,v1=deadbeef'],
++  ])(
++    'answers 401 and changes nothing when the signature is %s (S4.2)',
++    async (_label, signature) => {
++      const subscription = await insertSubscription();
++      const stripe = mockRetrieve(stripeSubscription({ status: 'canceled' }));
++
++      const res = await deliver(
++        { id: 'evt_3', type: 'customer.subscription.updated' },
++        { signature }
++      );
++
++      expect(res.status).toBe(HttpStatus.UNAUTHORIZED);
++      expect(stripe.isDone()).toBe(false);
++      expect((await row(subscription.id)).status).toBe(SubscriptionStatus.Trialing);
++      expect(await recordedEvents()).toHaveLength(0);
++    }
++  );
++
++  it('answers 401 when signed with another secret or older than 5 minutes (S4.2)', async () => {
++    await insertSubscription();
++
++    const otherSecret = await deliver(
++      { id: 'evt_4', type: 'customer.subscription.updated' },
++      { secret: 'whsec_other' }
++    );
++    const stale = await deliver(
++      { id: 'evt_5', type: 'customer.subscription.updated' },
++      { timestamp: Math.floor(Date.now() / 1000) - 600 }
++    );
++
++    expect(otherSecret.status).toBe(HttpStatus.UNAUTHORIZED);
++    expect(stale.status).toBe(HttpStatus.UNAUTHORIZED);
++  });
++
++  it('processes a duplicated event id once: one write, one emitted event (S4.3)', async () => {
++    const subscription = await insertSubscription();
++    const stripe = mockRetrieve(stripeSubscription({ status: 'active' }));
++
++    const first = await deliver({ id: 'evt_6', type: 'customer.subscription.updated' });
++    const second = await deliver({ id: 'evt_6', type: 'customer.subscription.updated' });
++
++    expect(first.status).toBe(HttpStatus.OK);
++    expect(second.status).toBe(HttpStatus.OK);
++    expect(stripe.isDone()).toBe(true);
++    expect(await recordedEvents()).toHaveLength(1);
++    expect(
++      emitted.filter((e) => e.name === 'billing.subscription.status-changed')
++    ).toHaveLength(1);
++    expect((await row(subscription.id)).status).toBe(SubscriptionStatus.Active);
++  });
++
++  it('answers 200 and writes nothing for an old event about an unknown Stripe subscription (S4.4)', async () => {
++    const stripe = mockRetrieve(stripeSubscription({ id: 'sub_unknown' }), 'sub_unknown');
++    const warn = jest.spyOn(Logger.prototype, 'warn');
++
++    const res = await deliver({
++      id: 'evt_7',
++      type: 'customer.subscription.updated',
++      subscriptionId: 'sub_unknown',
++      created: Math.floor(Date.now() / 1000) - 3600,
++    });
++
++    expect(res.status).toBe(HttpStatus.OK);
++    expect(stripe.isDone()).toBe(false);
++    expect(warn).toHaveBeenCalledWith(expect.stringContaining('evt_7'));
++    expect(await recordedEvents()).toHaveLength(0);
++    expect(emitted).toHaveLength(0);
++    warn.mockRestore();
++  });
++
++  it('answers 503 for a fresh event about a subscription not saved yet, and the redelivery succeeds (S4.4)', async () => {
++    const early = await deliver({
++      id: 'evt_early',
++      type: 'customer.subscription.trial_will_end',
++    });
++    expect(early.status).toBe(HttpStatus.SERVICE_UNAVAILABLE);
++    expect(await recordedEvents()).toHaveLength(0);
++
++    const subscription = await insertSubscription();
++    mockRetrieve(stripeSubscription());
++    const redelivered = await deliver({
++      id: 'evt_early',
++      type: 'customer.subscription.trial_will_end',
++    });
++
++    expect(redelivered.status).toBe(HttpStatus.OK);
++    expect(emitted.map((e) => e.name)).toEqual(['billing.subscription.trial-ending']);
++    expect(emitted[0].payload.subscriptionId).toBe(subscription.id);
++  });
++
++  it('syncs the status on customer.subscription.created (S4.1)', async () => {
++    const subscription = await insertSubscription({
++      status: SubscriptionStatus.Inactive,
++    });
++    mockRetrieve(stripeSubscription({ status: 'trialing' }));
++
++    const res = await deliver({ id: 'evt_c', type: 'customer.subscription.created' });
++
++    expect(res.status).toBe(HttpStatus.OK);
++    expect((await row(subscription.id)).status).toBe(SubscriptionStatus.Trialing);
++  });
++
++  it('answers 200 and writes nothing for an event type it does not handle (S4.4)', async () => {
++    const subscription = await insertSubscription();
++
++    const res = await deliver({ id: 'evt_8', type: 'invoice.paid' });
++
++    expect(res.status).toBe(HttpStatus.OK);
++    expect((await row(subscription.id)).status).toBe(SubscriptionStatus.Trialing);
++    expect(await recordedEvents()).toHaveLength(0);
++  });
++
++  it('answers 500, records no event id, and a redelivery succeeds (S4.5)', async () => {
++    const subscription = await insertSubscription();
++    nock(STRIPE_API)
++      .get('/v1/subscriptions/sub_123')
++      .times(3)
++      .reply(500, { error: { message: 'boom' } });
++
++    const failed = await deliver({ id: 'evt_9', type: 'customer.subscription.updated' });
++
++    expect(failed.status).toBe(HttpStatus.INTERNAL_SERVER_ERROR);
++    expect(await recordedEvents()).toHaveLength(0);
++    expect((await row(subscription.id)).status).toBe(SubscriptionStatus.Trialing);
++
++    nock.cleanAll();
++    mockRetrieve(stripeSubscription({ status: 'active' }));
++    const retried = await deliver({ id: 'evt_9', type: 'customer.subscription.updated' });
++    expect(retried.status).toBe(HttpStatus.OK);
++    expect((await row(subscription.id)).status).toBe(SubscriptionStatus.Active);
++  }, 30000);
++
++  it('shows Paused when the trial ends without a card: no access, no invoice (S4.6)', async () => {
++    const subscription = await insertSubscription();
++    mockRetrieve(stripeSubscription({ status: 'paused' }));
++
++    await deliver({ id: 'evt_10', type: 'customer.subscription.paused' });
++
++    expect((await row(subscription.id)).status).toBe(SubscriptionStatus.Paused);
++    const active = await request(app.getHttpServer()).get(
++      `/subscription/user/${userId}/active`
++    );
++    expect(active.body).toEqual({ isActive: false });
++    expect(await db(Tables.Invoice).count()).toEqual([{ count: '0' }]);
++    expect(await db(Tables.Payment).count()).toEqual([{ count: '0' }]);
++  });
++
++  it("keeps Stripe's state when an old updated arrives after deleted (S4.7)", async () => {
++    const subscription = await insertSubscription();
++    mockRetrieve(stripeSubscription({ status: 'canceled' }));
++    mockRetrieve(stripeSubscription({ status: 'canceled' }));
++
++    await deliver({ id: 'evt_11', type: 'customer.subscription.deleted' });
++    await deliver({ id: 'evt_12', type: 'customer.subscription.updated' });
++
++    expect((await row(subscription.id)).status).toBe(SubscriptionStatus.Cancelled);
++  });
++
++  it("takes the status from Stripe's current state, not from the event type (S4.7)", async () => {
++    const subscription = await insertSubscription();
++    mockRetrieve(stripeSubscription({ status: 'active' }));
++
++    await deliver({ id: 'evt_old', type: 'customer.subscription.deleted' });
++
++    expect((await row(subscription.id)).status).toBe(SubscriptionStatus.Active);
++  });
++
++  it('emits status-changed only when the status differs (S4.8)', async () => {
++    const subscription = await insertSubscription();
++    mockRetrieve(stripeSubscription({ status: 'active' }));
++    mockRetrieve(stripeSubscription({ status: 'active' }));
++
++    await deliver({ id: 'evt_13', type: 'customer.subscription.updated' });
++    await deliver({ id: 'evt_14', type: 'customer.subscription.updated' });
++
++    expect(emitted).toEqual([
++      {
++        name: 'billing.subscription.status-changed',
++        payload: {
++          userId,
++          subscriptionId: subscription.id,
++          previousStatus: SubscriptionStatus.Trialing,
++          status: SubscriptionStatus.Active,
++          trialEndsAt: expect.any(Date),
++        },
++      },
++    ]);
++  });
++
++  it('emits trial-ending on trial_will_end (S4.9)', async () => {
++    const subscription = await insertSubscription();
++    mockRetrieve(stripeSubscription());
++
++    const res = await deliver({
++      id: 'evt_15',
++      type: 'customer.subscription.trial_will_end',
++    });
++
++    expect(res.status).toBe(HttpStatus.OK);
++    expect(emitted).toEqual([
++      {
++        name: 'billing.subscription.trial-ending',
++        payload: {
++          userId,
++          subscriptionId: subscription.id,
++          trialEndsAt: new Date('2023-01-08T00:00:00Z'),
++        },
++      },
++    ]);
++  });
++
++  it('cancels an Active subscription when Stripe reports the scheduled cancel took effect (S4.10)', async () => {
++    const subscription = await insertSubscription({
++      status: SubscriptionStatus.Active,
++      cancelAtPeriodEnd: true,
++    });
++    mockRetrieve(stripeSubscription({ status: 'canceled', cancel_at_period_end: true }));
++
++    await deliver({ id: 'evt_16', type: 'customer.subscription.deleted' });
++
++    expect((await row(subscription.id)).status).toBe(SubscriptionStatus.Cancelled);
++  });
++
++  it('answers 200 with no listener registered for the internal events (S4.11)', async () => {
++    const emitter = module.get(EventEmitter2);
++    emitter.removeAllListeners();
++    await insertSubscription();
++    mockRetrieve(stripeSubscription({ status: 'active' }));
++
++    const res = await deliver({ id: 'evt_17', type: 'customer.subscription.updated' });
++
++    expect(res.status).toBe(HttpStatus.OK);
++  });
++});
+diff --git a/package/billing/__test__/e2e/subscription.e2e-spec.ts b/package/billing/__test__/e2e/subscription.e2e-spec.ts
+index 0344f10..5d20135 100644
+--- a/package/billing/__test__/e2e/subscription.e2e-spec.ts
++++ b/package/billing/__test__/e2e/subscription.e2e-spec.ts
+@@ -84,6 +84,7 @@ describe('Subscription e2e test', () => {
+       startDate: expect.any(String),
+       trialEndsAt: expect.any(String),
+       autoRenew: true,
++      cancelAtPeriodEnd: false,
+     });
+     expect(res.body.trialEndsAt.slice(0, 10)).toBe('2023-01-08');
+   });
+diff --git a/package/billing/__test__/stripe-nock.helper.ts b/package/billing/__test__/stripe-nock.helper.ts
+new file mode 100644
+index 0000000..d28de7c
+--- /dev/null
++++ b/package/billing/__test__/stripe-nock.helper.ts
+@@ -0,0 +1,72 @@
++import nock from 'nock';
++
++export const STRIPE_API = 'https://api.stripe.com';
++export const IDENTITY_API = 'http://localhost:3000';
++
++export const unix = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
++
++export const stripeSubscription = (overrides: Record<string, unknown> = {}) => ({
++  id: 'sub_123',
++  object: 'subscription',
++  customer: 'cus_123',
++  status: 'trialing',
++  trial_end: unix('2023-01-08T00:00:00Z'),
++  cancel_at_period_end: false,
++  canceled_at: null,
++  ended_at: null,
++  items: {
++    object: 'list',
++    data: [
++      {
++        id: 'si_123',
++        object: 'subscription_item',
++        current_period_start: unix('2023-01-01T00:00:00Z'),
++        current_period_end: unix('2023-01-08T00:00:00Z'),
++      },
++    ],
++  },
++  ...overrides,
++});
++
++/** Form-encoded Stripe request body as a plain object. */
++export const formBody = (
++  body: string | Record<string, unknown>
++): Record<string, string> =>
++  typeof body === 'string'
++    ? Object.fromEntries(new URLSearchParams(body))
++    : (body as Record<string, string>);
++
++export const mockIdentityProfile = (
++  profile = { email: 'ana@fakeflix.test', firstName: 'Ana', lastName: 'Silva' }
++) =>
++  nock(IDENTITY_API)
++    .post('/graphql')
++    .reply(200, { data: { getProfile: profile } });
++
++export const mockStripeCustomer = (captured?: {
++  headers?: Record<string, unknown>;
++  body?: Record<string, string>;
++}) =>
++  nock(STRIPE_API)
++    .post('/v1/customers', (body) => {
++      if (captured) captured.body = formBody(body);
++      return true;
++    })
++    .reply(200, function () {
++      if (captured) captured.headers = this.req.headers;
++      return { id: 'cus_123', object: 'customer' };
++    });
++
++export const mockStripeSubscriptionCreate = (
++  captured?: { headers?: Record<string, unknown>; body?: Record<string, string> },
++  response: Record<string, unknown> = stripeSubscription()
++) =>
++  nock(STRIPE_API)
++    .post('/v1/subscriptions', (body) => {
++      if (captured) captured.body = formBody(body);
++      return true;
++    })
++    .reply(200, function () {
++      if (captured) captured.headers = this.req.headers;
++      return response;
++    });
+diff --git a/package/billing/billing.module.ts b/package/billing/billing.module.ts
+index 0e63d1c..44818ec 100644
+--- a/package/billing/billing.module.ts
++++ b/package/billing/billing.module.ts
+@@ -1,29 +1,36 @@
+ import { Module } from '@nestjs/common';
+ import { AuthModule } from '@tlc/shared-module/auth';
++import { EventEmitterModule } from '@tlc/shared-module/event';
++import { HttpClientModule } from '@tlc/shared-module/http-client';
+ import { LoggerModule } from '@tlc/shared-module/logger';
++import { UserContactApi } from '@tlc/shared-module/public-api';
+ import { ClsModule } from 'nestjs-cls';
+ import { AddOnManagerService } from './add-on/add-on-manager.service';
++import { BillingFacade } from './billing.facade';
+ import { CreditManagerService } from './credit/credit-manager.service';
++import { CreditController } from './credit/credit.controller';
+ import { DiscountEngineService } from './discount/discount-engine.service';
+-import { DunningManagerService } from './payment/dunning-manager.service';
+ import { InvoiceGeneratorService } from './invoice/invoice-generator.service';
++import { InvoiceController } from './invoice/invoice.controller';
+ import { InvoiceService } from './invoice/invoice.service';
++import { DunningManagerService } from './payment/dunning-manager.service';
++import { PaymentGatewayClient } from './payment/payment-gateway.client';
++import { AccountingIntegrationClient } from './shared/accounting-integration.client';
++import { BillingPersistenceModule } from './shared/persistence/billing-persistence.module';
++import { StripeWebhookController } from './stripe/stripe-webhook.controller';
++import { StripeWebhookService } from './stripe/stripe-webhook.service';
++import { StripeClient } from './stripe/stripe.client';
+ import { ProrationCalculatorService } from './subscription/proration-calculator.service';
++import { SubscriptionBillingController } from './subscription/subscription-billing.controller';
+ import { SubscriptionBillingService } from './subscription/subscription-billing.service';
+-import { SubscriptionService } from './subscription/subscription.service';
+ import { SubscriptionStateMachineService } from './subscription/subscription-state-machine.service';
++import { SubscriptionController } from './subscription/subscription.controller';
++import { SubscriptionService } from './subscription/subscription.service';
++import { UserContactClient } from './subscription/user-contact.client';
++import { EasyTaxClient } from './tax/easytax.client';
+ import { TaxCalculatorService } from './tax/tax-calculator.service';
+ import { UsageBillingService } from './usage/usage-billing.service';
+-import { AccountingIntegrationClient } from './shared/accounting-integration.client';
+-import { EasyTaxClient } from './tax/easytax.client';
+-import { PaymentGatewayClient } from './payment/payment-gateway.client';
+-import { CreditController } from './credit/credit.controller';
+-import { InvoiceController } from './invoice/invoice.controller';
+-import { SubscriptionBillingController } from './subscription/subscription-billing.controller';
+-import { SubscriptionController } from './subscription/subscription.controller';
+ import { UsageController } from './usage/usage.controller';
+-import { BillingPersistenceModule } from './shared/persistence/billing-persistence.module';
+-import { BillingFacade } from './billing.facade';
+ 
+ const coreServices = [
+   SubscriptionStateMachineService,
+@@ -38,9 +45,16 @@ const coreServices = [
+   CreditManagerService,
+   AddOnManagerService,
+   DunningManagerService,
++  StripeWebhookService,
+ ];
+ 
+-const httpClients = [EasyTaxClient, PaymentGatewayClient, AccountingIntegrationClient];
++const httpClients = [
++  EasyTaxClient,
++  PaymentGatewayClient,
++  AccountingIntegrationClient,
++  StripeClient,
++  { provide: UserContactApi, useClass: UserContactClient },
++];
+ 
+ const publicApiFacades = [BillingFacade];
+ 
+@@ -53,6 +67,8 @@ const publicApiFacades = [BillingFacade];
+     BillingPersistenceModule,
+     AuthModule,
+     LoggerModule,
++    HttpClientModule,
++    EventEmitterModule,
+   ],
+   providers: [...coreServices, ...httpClients, ...publicApiFacades],
+   controllers: [
+@@ -61,6 +77,7 @@ const publicApiFacades = [BillingFacade];
+     InvoiceController,
+     UsageController,
+     CreditController,
++    StripeWebhookController,
+   ],
+   exports: [BillingFacade],
+ })
+diff --git a/package/billing/config.ts b/package/billing/config.ts
+index 01cad96..0eeb8d8 100644
+--- a/package/billing/config.ts
++++ b/package/billing/config.ts
+@@ -13,6 +13,13 @@ const databaseSchema = z.object({
+ 
+ const billing = z.object({
+   database: databaseSchema,
++  stripe: z.object({
++    secretKey: z.string().min(1),
++    webhookSecret: z.string().min(1),
++  }),
++  identityApi: z.object({
++    url: z.string().url(),
++  }),
+ });
+ 
+ export const configSchema = z.object({
+@@ -38,6 +45,13 @@ export const factory = (): Config => {
+         url: `postgresql://${process.env.BILLING_DATABASE_USERNAME}:${process.env.BILLING_DATABASE_PASSWORD}@${process.env.BILLING_DATABASE_HOST}:${process.env.BILLING_DATABASE_PORT}/${process.env.BILLING_DATABASE_NAME}`,
+         username: process.env.BILLING_DATABASE_USERNAME,
+       },
++      stripe: {
++        secretKey: process.env.STRIPE_SECRET_KEY,
++        webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
++      },
++      identityApi: {
++        url: process.env.IDENTITY_API_URL,
++      },
+     },
+   });
+ 
+diff --git a/package/billing/plan/plan.entity.ts b/package/billing/plan/plan.entity.ts
+index b3255d9..89a6d0e 100644
+--- a/package/billing/plan/plan.entity.ts
++++ b/package/billing/plan/plan.entity.ts
+@@ -1,6 +1,6 @@
+ import { JsonMetadata } from '../shared/billing.types';
+ import { DefaultEntity } from '@tlc/shared-module/typeorm';
+-import { Column, Entity, OneToMany } from 'typeorm';
++import { Column, Entity, Index, OneToMany } from 'typeorm';
+ import { PlanInterval } from './plan.types';
+ import { Subscription } from '../subscription/subscription.entity';
+ 
+@@ -38,6 +38,10 @@ export class Plan extends DefaultEntity<Plan> {
+   @Column({ type: 'int', nullable: true })
+   trialPeriod: number;
+ 
++  @Index({ unique: true })
++  @Column({ type: 'varchar', nullable: true })
++  stripePriceId: string | null;
++
+   @Column({ type: 'varchar', length: 255, nullable: true })
+   taxCategoryId: string | null;
+ 
+diff --git a/package/billing/plan/plan.repository.ts b/package/billing/plan/plan.repository.ts
+index 9ae95c5..e833cf1 100644
+--- a/package/billing/plan/plan.repository.ts
++++ b/package/billing/plan/plan.repository.ts
+@@ -12,4 +12,8 @@ export class PlanRepository extends DefaultTypeOrmRepository<Plan> {
+   ) {
+     super(Plan, dataSource.manager);
+   }
++
++  async findOneByStripePriceId(stripePriceId: string): Promise<Plan | null> {
++    return this.findOne({ where: { stripePriceId } });
++  }
+ }
+diff --git a/package/billing/shared/billing.exceptions.ts b/package/billing/shared/billing.exceptions.ts
+new file mode 100644
+index 0000000..f770e73
+--- /dev/null
++++ b/package/billing/shared/billing.exceptions.ts
+@@ -0,0 +1,4 @@
++import { DomainException } from '@tlc/shared-lib/common';
++
++/** An external dependency (Stripe, Identity) could not be reached or refused the call. */
++export class ExternalServiceUnavailableException extends DomainException {}
+diff --git a/package/billing/shared/persistence/billing-persistence.module.ts b/package/billing/shared/persistence/billing-persistence.module.ts
+index ef86367..d6d54cc 100644
+--- a/package/billing/shared/persistence/billing-persistence.module.ts
++++ b/package/billing/shared/persistence/billing-persistence.module.ts
+@@ -20,6 +20,7 @@ import { PaymentRepository } from '../../payment/payment.repository';
+ import { DunningAttemptRepository } from '../../payment/dunning-attempt.repository';
+ import { TaxCalculationSummaryRepository } from '../../tax/tax-calculation-summary.repository';
+ import { TaxCalculationErrorRepository } from '../../tax/tax-calculation-error.repository';
++import { StripeWebhookEventRepository } from '../../stripe/stripe-webhook-event.repository';
+ import { dataSourceOptionsFactory } from './typeorm-datasource.factory';
+ 
+ const repositories = [
+@@ -39,6 +40,7 @@ const repositories = [
+   DunningAttemptRepository,
+   TaxCalculationSummaryRepository,
+   TaxCalculationErrorRepository,
++  StripeWebhookEventRepository,
+ ];
+ 
+ @Module({
+diff --git a/package/billing/shared/persistence/migration/1796621543838-migration.ts b/package/billing/shared/persistence/migration/1796621543838-migration.ts
+new file mode 100644
+index 0000000..6903ac3
+--- /dev/null
++++ b/package/billing/shared/persistence/migration/1796621543838-migration.ts
+@@ -0,0 +1,36 @@
++import { MigrationInterface, QueryRunner } from "typeorm";
++
++export class Migration1796621543838 implements MigrationInterface {
++    name = 'Migration1796621543838'
++
++    public async up(queryRunner: QueryRunner): Promise<void> {
++        await queryRunner.query(`ALTER TABLE "Plan" ADD "stripePriceId" character varying`);
++        await queryRunner.query(`ALTER TABLE "Subscription" ADD "stripeSubscriptionId" character varying`);
++        await queryRunner.query(`ALTER TABLE "Subscription" ADD "stripeCustomerId" character varying`);
++        await queryRunner.query(`ALTER TYPE "public"."Subscription_status_enum" RENAME TO "Subscription_status_enum_old"`);
++        await queryRunner.query(`CREATE TYPE "public"."Subscription_status_enum" AS ENUM('Active', 'Inactive', 'Trialing', 'PastDue', 'Suspended', 'Cancelled', 'Expired', 'Paused')`);
++        await queryRunner.query(`ALTER TABLE "Subscription" ALTER COLUMN "status" DROP DEFAULT`);
++        await queryRunner.query(`ALTER TABLE "Subscription" ALTER COLUMN "status" TYPE "public"."Subscription_status_enum" USING "status"::"text"::"public"."Subscription_status_enum"`);
++        await queryRunner.query(`ALTER TABLE "Subscription" ALTER COLUMN "status" SET DEFAULT 'Inactive'`);
++        await queryRunner.query(`DROP TYPE "public"."Subscription_status_enum_old"`);
++        await queryRunner.query(`CREATE UNIQUE INDEX "IDX_c59262785a034594e5a33c950a" ON "Plan" ("stripePriceId") `);
++        await queryRunner.query(`CREATE UNIQUE INDEX "IDX_60260751cf8c36ddd50646bfb9" ON "Subscription" ("stripeSubscriptionId") `);
++        await queryRunner.query(`CREATE UNIQUE INDEX "UQ_Subscription_userId_stripe" ON "Subscription" ("userId") WHERE "stripeSubscriptionId" IS NOT NULL`);
++    }
++
++    public async down(queryRunner: QueryRunner): Promise<void> {
++        await queryRunner.query(`DROP INDEX "public"."UQ_Subscription_userId_stripe"`);
++        await queryRunner.query(`DROP INDEX "public"."IDX_60260751cf8c36ddd50646bfb9"`);
++        await queryRunner.query(`DROP INDEX "public"."IDX_c59262785a034594e5a33c950a"`);
++        await queryRunner.query(`CREATE TYPE "public"."Subscription_status_enum_old" AS ENUM('Active', 'Inactive', 'Trialing', 'PastDue', 'Suspended', 'Cancelled', 'Expired')`);
++        await queryRunner.query(`ALTER TABLE "Subscription" ALTER COLUMN "status" DROP DEFAULT`);
++        await queryRunner.query(`ALTER TABLE "Subscription" ALTER COLUMN "status" TYPE "public"."Subscription_status_enum_old" USING "status"::"text"::"public"."Subscription_status_enum_old"`);
++        await queryRunner.query(`ALTER TABLE "Subscription" ALTER COLUMN "status" SET DEFAULT 'Inactive'`);
++        await queryRunner.query(`DROP TYPE "public"."Subscription_status_enum"`);
++        await queryRunner.query(`ALTER TYPE "public"."Subscription_status_enum_old" RENAME TO "Subscription_status_enum"`);
++        await queryRunner.query(`ALTER TABLE "Subscription" DROP COLUMN "stripeCustomerId"`);
++        await queryRunner.query(`ALTER TABLE "Subscription" DROP COLUMN "stripeSubscriptionId"`);
++        await queryRunner.query(`ALTER TABLE "Plan" DROP COLUMN "stripePriceId"`);
++    }
++
++}
+diff --git a/package/billing/shared/persistence/migration/1796621684569-migration.ts b/package/billing/shared/persistence/migration/1796621684569-migration.ts
+new file mode 100644
+index 0000000..f728ca9
+--- /dev/null
++++ b/package/billing/shared/persistence/migration/1796621684569-migration.ts
+@@ -0,0 +1,14 @@
++import { MigrationInterface, QueryRunner } from "typeorm";
++
++export class Migration1796621684569 implements MigrationInterface {
++    name = 'Migration1796621684569'
++
++    public async up(queryRunner: QueryRunner): Promise<void> {
++        await queryRunner.query(`CREATE TABLE "BillingStripeWebhookEvent" ("id" uuid NOT NULL, "createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "deletedAt" TIMESTAMP, "eventId" character varying NOT NULL, "type" character varying NOT NULL, "processedAt" TIMESTAMP NOT NULL DEFAULT now(), CONSTRAINT "UQ_354646a7c5f32d71fea259b43d6" UNIQUE ("eventId"), CONSTRAINT "PK_5c84b6d85b29988da723e06d8cf" PRIMARY KEY ("id"))`);
++    }
++
++    public async down(queryRunner: QueryRunner): Promise<void> {
++        await queryRunner.query(`DROP TABLE "BillingStripeWebhookEvent"`);
++    }
++
++}
+diff --git a/package/billing/shared/persistence/typeorm-datasource.factory.ts b/package/billing/shared/persistence/typeorm-datasource.factory.ts
+index e6b7608..b35dc28 100644
+--- a/package/billing/shared/persistence/typeorm-datasource.factory.ts
++++ b/package/billing/shared/persistence/typeorm-datasource.factory.ts
+@@ -17,7 +17,7 @@ export const dataSourceOptionsFactory = (
+     database: configService.get('billing.database.database'),
+     synchronize: false,
+     dropSchema: false, 
+-    entities: [join(__dirname, '../../plan', '*.entity.{ts,js}'), join(__dirname, '../../discount', '*.entity.{ts,js}'), join(__dirname, '../../add-on', '*.entity.{ts,js}'), join(__dirname, '../../credit', '*.entity.{ts,js}'), join(__dirname, '../../tax', '*.entity.{ts,js}'), join(__dirname, '../../usage', '*.entity.{ts,js}'), join(__dirname, '../../payment', '*.entity.{ts,js}'), join(__dirname, '../../invoice', '*.entity.{ts,js}'), join(__dirname, '../../subscription', '*.entity.{ts,js}')],
++    entities: [join(__dirname, '../../plan', '*.entity.{ts,js}'), join(__dirname, '../../discount', '*.entity.{ts,js}'), join(__dirname, '../../add-on', '*.entity.{ts,js}'), join(__dirname, '../../credit', '*.entity.{ts,js}'), join(__dirname, '../../tax', '*.entity.{ts,js}'), join(__dirname, '../../usage', '*.entity.{ts,js}'), join(__dirname, '../../payment', '*.entity.{ts,js}'), join(__dirname, '../../invoice', '*.entity.{ts,js}'), join(__dirname, '../../subscription', '*.entity.{ts,js}'), join(__dirname, '../../stripe', '*.entity.{ts,js}')],
+     migrations: [join(__dirname, 'migration', '*-migration.{ts,js}')],
+     migrationsRun: false,
+     migrationsTableName: 'billing_migrations',
+diff --git a/package/billing/stripe/__test__/stripe-status.mapper.spec.ts b/package/billing/stripe/__test__/stripe-status.mapper.spec.ts
+new file mode 100644
+index 0000000..d954949
+--- /dev/null
++++ b/package/billing/stripe/__test__/stripe-status.mapper.spec.ts
+@@ -0,0 +1,23 @@
++import { SubscriptionStatus } from '../../subscription/subscription.types';
++import { mapStripeStatus } from '../stripe-status.mapper';
++
++describe('mapStripeStatus', () => {
++  it.each([
++    ['trialing', SubscriptionStatus.Trialing],
++    ['active', SubscriptionStatus.Active],
++    ['paused', SubscriptionStatus.Paused],
++    ['canceled', SubscriptionStatus.Cancelled],
++    ['past_due', SubscriptionStatus.PastDue],
++    ['unpaid', SubscriptionStatus.Suspended],
++    ['incomplete', SubscriptionStatus.Inactive],
++    ['incomplete_expired', SubscriptionStatus.Expired],
++  ])('maps Stripe %s to %s', (stripeStatus, expected) => {
++    expect(mapStripeStatus(stripeStatus)).toBe(expected);
++  });
++
++  it('refuses a status it does not know instead of guessing', () => {
++    expect(() => mapStripeStatus('brand_new')).toThrow(
++      'Unknown Stripe subscription status'
++    );
++  });
++});
+diff --git a/package/billing/stripe/stripe-status.mapper.ts b/package/billing/stripe/stripe-status.mapper.ts
+new file mode 100644
+index 0000000..aea2a45
+--- /dev/null
++++ b/package/billing/stripe/stripe-status.mapper.ts
+@@ -0,0 +1,20 @@
++import { SubscriptionStatus } from '../subscription/subscription.types';
++
++const STRIPE_STATUS_MAP: Record<string, SubscriptionStatus> = {
++  trialing: SubscriptionStatus.Trialing,
++  active: SubscriptionStatus.Active,
++  paused: SubscriptionStatus.Paused,
++  canceled: SubscriptionStatus.Cancelled,
++  past_due: SubscriptionStatus.PastDue,
++  unpaid: SubscriptionStatus.Suspended,
++  incomplete: SubscriptionStatus.Inactive,
++  incomplete_expired: SubscriptionStatus.Expired,
++};
++
++export const mapStripeStatus = (stripeStatus: string): SubscriptionStatus => {
++  const status = STRIPE_STATUS_MAP[stripeStatus];
++  if (!status) {
++    throw new Error(`Unknown Stripe subscription status "${stripeStatus}"`);
++  }
++  return status;
++};
+diff --git a/package/billing/stripe/stripe-webhook-event.entity.ts b/package/billing/stripe/stripe-webhook-event.entity.ts
+new file mode 100644
+index 0000000..48413cd
+--- /dev/null
++++ b/package/billing/stripe/stripe-webhook-event.entity.ts
+@@ -0,0 +1,15 @@
++import { DefaultEntity } from '@tlc/shared-module/typeorm';
++import { Column, Entity } from 'typeorm';
++
++/** One row per Stripe event already handled: the dedup ledger of the webhook. */
++@Entity({ name: 'BillingStripeWebhookEvent' })
++export class StripeWebhookEvent extends DefaultEntity<StripeWebhookEvent> {
++  @Column({ type: 'varchar', unique: true })
++  eventId: string;
++
++  @Column({ type: 'varchar' })
++  type: string;
++
++  @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
++  processedAt: Date;
++}
+diff --git a/package/billing/stripe/stripe-webhook-event.repository.ts b/package/billing/stripe/stripe-webhook-event.repository.ts
+new file mode 100644
+index 0000000..988a733
+--- /dev/null
++++ b/package/billing/stripe/stripe-webhook-event.repository.ts
+@@ -0,0 +1,16 @@
++import { Injectable } from '@nestjs/common';
++import { InjectDataSource } from '@nestjs/typeorm';
++import { DefaultTypeOrmRepository } from '@tlc/shared-module/typeorm';
++import { DataSource } from 'typeorm';
++import { StripeWebhookEvent } from './stripe-webhook-event.entity';
++
++@Injectable()
++export class StripeWebhookEventRepository extends DefaultTypeOrmRepository<StripeWebhookEvent> {
++  constructor(@InjectDataSource('billing') dataSource: DataSource) {
++    super(StripeWebhookEvent, dataSource.manager);
++  }
++
++  async hasProcessed(eventId: string): Promise<boolean> {
++    return this.existsBy({ eventId });
++  }
++}
+diff --git a/package/billing/stripe/stripe-webhook.controller.ts b/package/billing/stripe/stripe-webhook.controller.ts
+new file mode 100644
+index 0000000..839dd5a
+--- /dev/null
++++ b/package/billing/stripe/stripe-webhook.controller.ts
+@@ -0,0 +1,41 @@
++import {
++  Controller,
++  Headers,
++  HttpCode,
++  HttpStatus,
++  Post,
++  RawBodyRequest,
++  Req,
++  UnauthorizedException,
++} from '@nestjs/common';
++import { Request } from 'express';
++import { StripeWebhookService } from './stripe-webhook.service';
++import { StripeClient, StripeSignatureException } from './stripe.client';
++
++/** Called by Stripe only; authenticated by the HMAC signature, not by the AuthGuard. */
++@Controller('webhooks/stripe')
++export class StripeWebhookController {
++  constructor(
++    private readonly stripeClient: StripeClient,
++    private readonly webhookService: StripeWebhookService
++  ) {}
++
++  @Post()
++  @HttpCode(HttpStatus.OK)
++  async receive(
++    @Req() request: RawBodyRequest<Request>,
++    @Headers('stripe-signature') signature: string | undefined
++  ): Promise<{ received: true }> {
++    let event;
++    try {
++      event = this.stripeClient.constructEvent(request.rawBody, signature);
++    } catch (error) {
++      if (error instanceof StripeSignatureException) {
++        throw new UnauthorizedException('Invalid Stripe signature');
++      }
++      throw error;
++    }
++    await this.webhookService.handle(event);
++    return { received: true };
++  }
++}
+diff --git a/package/billing/stripe/stripe-webhook.service.ts b/package/billing/stripe/stripe-webhook.service.ts
+new file mode 100644
+index 0000000..9fff52e
+--- /dev/null
++++ b/package/billing/stripe/stripe-webhook.service.ts
+@@ -0,0 +1,146 @@
++import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
++import { EventEmitterService } from '@tlc/shared-module/event';
++import { Transactional } from 'typeorm-transactional';
++import { SubscriptionRepository } from '../subscription/subscription.repository';
++import { mapStripeStatus } from './stripe-status.mapper';
++import { StripeWebhookEvent } from './stripe-webhook-event.entity';
++import { StripeWebhookEventRepository } from './stripe-webhook-event.repository';
++import { StripeClient } from './stripe.client';
++import {
++  BILLING_SUBSCRIPTION_STATUS_CHANGED,
++  BILLING_SUBSCRIPTION_TRIAL_ENDING,
++  SubscriptionStatusChangedEvent,
++  SubscriptionTrialEndingEvent,
++} from './stripe.events';
++import { StripeEventSnapshot, StripeSubscriptionSnapshot } from './stripe.types';
++
++const SYNC_EVENT_TYPES = [
++  'customer.subscription.created',
++  'customer.subscription.updated',
++  'customer.subscription.deleted',
++  'customer.subscription.paused',
++];
++/** An event about an unsaved subscription is retried by Stripe only while it is this young. */
++const UNKNOWN_RETRY_WINDOW_MS = 10 * 60 * 1000;
++const TRIAL_WILL_END = 'customer.subscription.trial_will_end';
++
++type Outcome =
++  | { kind: 'status-changed'; payload: SubscriptionStatusChangedEvent }
++  | { kind: 'trial-ending'; payload: SubscriptionTrialEndingEvent }
++  | { kind: 'none' };
++
++@Injectable()
++export class StripeWebhookService {
++  private readonly logger = new Logger(StripeWebhookService.name);
++
++  constructor(
++    private readonly stripeClient: StripeClient,
++    private readonly subscriptionRepository: SubscriptionRepository,
++    private readonly webhookEventRepository: StripeWebhookEventRepository,
++    private readonly eventEmitter: EventEmitterService
++  ) {}
++
++  /** Not transactional on purpose: internal events leave only after the commit. */
++  async handle(event: StripeEventSnapshot): Promise<void> {
++    const outcome = await this.prepareAndProcess(event);
++    if (outcome.kind === 'status-changed') {
++      this.eventEmitter.emit(BILLING_SUBSCRIPTION_STATUS_CHANGED, outcome.payload);
++    } else if (outcome.kind === 'trial-ending') {
++      this.eventEmitter.emit(BILLING_SUBSCRIPTION_TRIAL_ENDING, outcome.payload);
++    }
++  }
++
++  /** Everything that calls Stripe runs here, before a database transaction is opened. */
++  private async prepareAndProcess(event: StripeEventSnapshot): Promise<Outcome> {
++    const isSync = SYNC_EVENT_TYPES.includes(event.type);
++    if (!isSync && event.type !== TRIAL_WILL_END) {
++      this.logger.log(
++        `Ignoring Stripe event ${event.id} of unhandled type ${event.type}`
++      );
++      return { kind: 'none' };
++    }
++    if (await this.webhookEventRepository.hasProcessed(event.id)) {
++      return { kind: 'none' };
++    }
++    const known = event.subscriptionId
++      ? await this.subscriptionRepository.findOneByStripeSubscriptionId(
++          event.subscriptionId
++        )
++      : null;
++    if (!known || !event.subscriptionId) {
++      if (Date.now() - event.createdAt.getTime() < UNKNOWN_RETRY_WINDOW_MS) {
++        // The event can beat the save of a trial that is still being started: answer 5xx
++        // so Stripe redelivers it once the row exists.
++        this.logger.warn(
++          `Stripe event ${event.id} is about a subscription not saved yet, asking for redelivery`
++        );
++        throw new ServiceUnavailableException('Subscription not saved yet');
++      }
++      this.logger.warn(
++        `Stripe event ${event.id} is about an unknown subscription, ignored`
++      );
++      return { kind: 'none' };
++    }
++    // The event only says "something changed": Stripe's current state is the truth, so
++    // replays and out-of-order deliveries cannot move the status backwards.
++    const current = await this.stripeClient.retrieveSubscription(event.subscriptionId);
++    return this.process(event, current);
++  }
++
++  @Transactional({ connectionName: 'billing' })
++  private async process(
++    event: StripeEventSnapshot,
++    current: StripeSubscriptionSnapshot
++  ): Promise<Outcome> {
++    if (await this.webhookEventRepository.hasProcessed(event.id)) {
++      return { kind: 'none' };
++    }
++    const subscription = await this.subscriptionRepository.findOneByStripeSubscriptionId(
++      current.id
++    );
++    if (!subscription) {
++      return { kind: 'none' };
++    }
++    const previousStatus = subscription.status;
++    subscription.status = mapStripeStatus(current.status);
++    subscription.trialEndsAt = current.trialEnd;
++    subscription.cancelAtPeriodEnd = current.cancelAtPeriodEnd;
++    subscription.canceledAt = current.canceledAt;
++    subscription.endDate = current.endedAt;
++    if (current.currentPeriodStart)
++      subscription.currentPeriodStart = current.currentPeriodStart;
++    subscription.currentPeriodEnd = current.currentPeriodEnd;
++    await this.subscriptionRepository.save(subscription);
++    await this.webhookEventRepository.save(
++      new StripeWebhookEvent({
++        eventId: event.id,
++        type: event.type,
++        processedAt: new Date(),
++      })
++    );
++
++    if (event.type === TRIAL_WILL_END) {
++      return {
++        kind: 'trial-ending',
++        payload: {
++          userId: subscription.userId,
++          subscriptionId: subscription.id,
++          trialEndsAt: subscription.trialEndsAt,
++        },
++      };
++    }
++    if (previousStatus === subscription.status) {
++      return { kind: 'none' };
++    }
++    return {
++      kind: 'status-changed',
++      payload: {
++        userId: subscription.userId,
++        subscriptionId: subscription.id,
++        previousStatus,
++        status: subscription.status,
++        trialEndsAt: subscription.trialEndsAt,
++      },
++    };
++  }
++}
+diff --git a/package/billing/stripe/stripe.client.ts b/package/billing/stripe/stripe.client.ts
+new file mode 100644
+index 0000000..8bee205
+--- /dev/null
++++ b/package/billing/stripe/stripe.client.ts
+@@ -0,0 +1,183 @@
++import { Injectable, Logger } from '@nestjs/common';
++import { ConfigService } from '@tlc/shared-module/config';
++import Stripe from 'stripe';
++import { BillingConfig } from '../config';
++import { ExternalServiceUnavailableException } from '../shared/billing.exceptions';
++import { StripeEventSnapshot, StripeSubscriptionSnapshot } from './stripe.types';
++
++const DEAD_STATUSES = ['canceled', 'incomplete_expired'];
++
++export class StripeSignatureException extends Error {}
++
++const fromUnix = (value: number | null | undefined): Date | null =>
++  value ? new Date(value * 1000) : null;
++
++@Injectable()
++export class StripeClient {
++  private readonly logger = new Logger(StripeClient.name);
++  private readonly stripe: Stripe;
++  private readonly webhookSecret: string;
++
++  constructor(configService: ConfigService<BillingConfig>) {
++    this.stripe = new Stripe(configService.get('billing.stripe.secretKey'), {
++      maxNetworkRetries: 2,
++    });
++    this.webhookSecret = configService.get('billing.stripe.webhookSecret');
++  }
++
++  async createCustomer(input: {
++    userId: string;
++    email: string;
++    name: string;
++  }): Promise<string> {
++    const customer = await this.call('create customer', () =>
++      this.stripe.customers.create(
++        { email: input.email, name: input.name, metadata: { userId: input.userId } },
++        { idempotencyKey: `trial-customer-${input.userId}` }
++      )
++    );
++    return customer.id;
++  }
++
++  async createTrialSubscription(input: {
++    userId: string;
++    customerId: string;
++    priceId: string;
++    trialDays: number;
++  }): Promise<StripeSubscriptionSnapshot> {
++    const key = `trial-subscription-${input.userId}-${input.priceId}-${input.trialDays}`;
++    const create = (idempotencyKey: string) =>
++      this.call('create subscription', () =>
++        this.stripe.subscriptions
++          .create(
++            {
++              customer: input.customerId,
++              items: [{ price: input.priceId }],
++              trial_period_days: input.trialDays,
++              trial_settings: { end_behavior: { missing_payment_method: 'pause' } },
++              metadata: { userId: input.userId },
++            },
++            { idempotencyKey }
++          )
++          .then((created) => ({
++            created,
++            replayed: created.lastResponse?.headers?.['idempotent-replayed'] === 'true',
++          }))
++      );
++    const first = await create(key);
++    if (!first.replayed) {
++      return this.toSnapshot(first.created);
++    }
++    // Stripe replayed an earlier answer: it may describe a subscription that was cancelled
++    // since (a compensated save). Trust only the live state, never the replay.
++    const live = await this.retrieveSubscription(first.created.id);
++    if (!DEAD_STATUSES.includes(live.status)) {
++      return live;
++    }
++    const retry = await create(`${key}-after-${first.created.id}`);
++    return this.toSnapshot(retry.created);
++  }
++
++  async retrieveSubscription(
++    stripeSubscriptionId: string
++  ): Promise<StripeSubscriptionSnapshot> {
++    const subscription = await this.call('retrieve subscription', () =>
++      this.stripe.subscriptions.retrieve(stripeSubscriptionId)
++    );
++    return this.toSnapshot(subscription);
++  }
++
++  async cancelSubscription(
++    stripeSubscriptionId: string
++  ): Promise<StripeSubscriptionSnapshot> {
++    const subscription = await this.call('cancel subscription', async () => {
++      try {
++        return await this.stripe.subscriptions.cancel(stripeSubscriptionId);
++      } catch (error) {
++        // Already cancelled in Stripe: the goal is met, so read its state instead.
++        if ((error as { code?: string }).code === 'resource_missing') {
++          return this.stripe.subscriptions.retrieve(stripeSubscriptionId);
++        }
++        throw error;
++      }
++    });
++    return this.toSnapshot(subscription);
++  }
++
++  async scheduleCancel(
++    stripeSubscriptionId: string
++  ): Promise<StripeSubscriptionSnapshot> {
++    const subscription = await this.call('schedule cancel', () =>
++      this.stripe.subscriptions.update(stripeSubscriptionId, {
++        cancel_at_period_end: true,
++      })
++    );
++    return this.toSnapshot(subscription);
++  }
++
++  /** Verifies the signature on the raw body (default tolerance: 5 minutes). */
++  constructEvent(
++    rawBody: Buffer | undefined,
++    signature: string | undefined
++  ): StripeEventSnapshot {
++    if (!rawBody || !signature) {
++      throw new StripeSignatureException('Missing body or Stripe-Signature header');
++    }
++    let event: Stripe.Event;
++    try {
++      event = this.stripe.webhooks.constructEvent(
++        rawBody as unknown as string,
++        signature,
++        this.webhookSecret
++      );
++    } catch (error) {
++      throw new StripeSignatureException((error as Error).message);
++    }
++    const object = event.data.object as {
++      id?: string;
++      object?: string;
++      subscription?: unknown;
++    };
++    return {
++      id: event.id,
++      type: event.type,
++      createdAt: new Date(event.created * 1000),
++      subscriptionId: object.object === 'subscription' ? object.id ?? null : null,
++    };
++  }
++
++  private async call<T>(operation: string, fn: () => Promise<T>): Promise<T> {
++    try {
++      return await fn();
++    } catch (error) {
++      // Only the operation and Stripe's own message are logged: never the key.
++      this.logger.error(`Stripe ${operation} failed: ${(error as Error).message}`);
++      throw new ExternalServiceUnavailableException(`Stripe ${operation} failed`);
++    }
++  }
++
++  private toSnapshot(subscription: Stripe.Subscription): StripeSubscriptionSnapshot {
++    // Period dates live on the subscription item in the API version the SDK pins.
++    const item = subscription.items?.data?.[0];
++    const legacy = subscription as unknown as {
++      current_period_start?: number;
++      current_period_end?: number;
++    };
++    return {
++      id: subscription.id,
++      customerId:
++        typeof subscription.customer === 'string'
++          ? subscription.customer
++          : subscription.customer.id,
++      status: subscription.status,
++      trialEnd: fromUnix(subscription.trial_end),
++      cancelAtPeriodEnd: subscription.cancel_at_period_end,
++      canceledAt: fromUnix(subscription.canceled_at),
++      endedAt: fromUnix(subscription.ended_at),
++      currentPeriodStart: fromUnix(
++        item?.current_period_start ?? legacy.current_period_start
++      ),
++      currentPeriodEnd: fromUnix(item?.current_period_end ?? legacy.current_period_end),
++    };
++  }
++}
+diff --git a/package/billing/stripe/stripe.events.ts b/package/billing/stripe/stripe.events.ts
+new file mode 100644
+index 0000000..4a80c52
+--- /dev/null
++++ b/package/billing/stripe/stripe.events.ts
+@@ -0,0 +1,16 @@
++export const BILLING_SUBSCRIPTION_TRIAL_ENDING = 'billing.subscription.trial-ending';
++export const BILLING_SUBSCRIPTION_STATUS_CHANGED = 'billing.subscription.status-changed';
++
++export interface SubscriptionTrialEndingEvent {
++  userId: string;
++  subscriptionId: string;
++  trialEndsAt: Date | null;
++}
++
++export interface SubscriptionStatusChangedEvent {
++  userId: string;
++  subscriptionId: string;
++  previousStatus: string;
++  status: string;
++  trialEndsAt: Date | null;
++}
+diff --git a/package/billing/stripe/stripe.types.ts b/package/billing/stripe/stripe.types.ts
+new file mode 100644
+index 0000000..15d1d8e
+--- /dev/null
++++ b/package/billing/stripe/stripe.types.ts
+@@ -0,0 +1,21 @@
++/** Stripe subscription as the billing module sees it - no SDK types leak past the client. */
++export interface StripeSubscriptionSnapshot {
++  id: string;
++  customerId: string;
++  status: string;
++  trialEnd: Date | null;
++  cancelAtPeriodEnd: boolean;
++  canceledAt: Date | null;
++  endedAt: Date | null;
++  currentPeriodStart: Date | null;
++  currentPeriodEnd: Date | null;
++}
++
++export interface StripeEventSnapshot {
++  id: string;
++  type: string;
++  /** when Stripe created the event */
++  createdAt: Date;
++  /** id of the Stripe subscription the event is about, when it is about one */
++  subscriptionId: string | null;
++}
+diff --git a/package/billing/subscription/__test__/subscription-state-machine.service.spec.ts b/package/billing/subscription/__test__/subscription-state-machine.service.spec.ts
+new file mode 100644
+index 0000000..18bcd8b
+--- /dev/null
++++ b/package/billing/subscription/__test__/subscription-state-machine.service.spec.ts
+@@ -0,0 +1,31 @@
++import { Subscription } from '../subscription.entity';
++import { SubscriptionStatus } from '../subscription.types';
++import { SubscriptionStateMachineService } from '../subscription-state-machine.service';
++
++describe('SubscriptionStateMachineService - Paused', () => {
++  const machine = new SubscriptionStateMachineService();
++  const build = (status: SubscriptionStatus) => new Subscription({ status });
++
++  it.each([
++    [SubscriptionStatus.Trialing, SubscriptionStatus.Paused],
++    [SubscriptionStatus.Paused, SubscriptionStatus.Active],
++    [SubscriptionStatus.Paused, SubscriptionStatus.Cancelled],
++  ])('allows %s -> %s', (from, to) => {
++    const subscription = build(from);
++    machine.transition(subscription, to);
++    expect(subscription.status).toBe(to);
++  });
++
++  it('rejects Paused -> Trialing', () => {
++    expect(() => machine.transition(build(SubscriptionStatus.Paused), SubscriptionStatus.Trialing)).toThrow(
++      'Invalid subscription status transition'
++    );
++  });
++
++  it('grants no access, billing or usage to a Paused subscription', () => {
++    const paused = build(SubscriptionStatus.Paused);
++    expect(machine.isAccessGranted(paused)).toBe(false);
++    expect(() => machine.assertCanPerformBillingOperation(paused, 'charge')).toThrow();
++    expect(() => machine.assertCanRecordUsage(paused)).toThrow();
++  });
++});
+diff --git a/package/billing/subscription/subscription-state-machine.service.ts b/package/billing/subscription/subscription-state-machine.service.ts
+index f67ffb9..36e6169 100644
+--- a/package/billing/subscription/subscription-state-machine.service.ts
++++ b/package/billing/subscription/subscription-state-machine.service.ts
+@@ -4,15 +4,46 @@ import { SubscriptionStatus } from './subscription.types';
+ 
+ @Injectable()
+ export class SubscriptionStateMachineService {
+-  private readonly ALLOWED_TRANSITIONS: Map<SubscriptionStatus, SubscriptionStatus[]> = new Map([
+-    [SubscriptionStatus.Trialing, [SubscriptionStatus.Active, SubscriptionStatus.PastDue, SubscriptionStatus.Expired, SubscriptionStatus.Cancelled]],
+-    [SubscriptionStatus.Active, [SubscriptionStatus.PastDue, SubscriptionStatus.Cancelled, SubscriptionStatus.Expired]],
+-    [SubscriptionStatus.PastDue, [SubscriptionStatus.Active, SubscriptionStatus.Suspended, SubscriptionStatus.Cancelled]],
+-    [SubscriptionStatus.Suspended, [SubscriptionStatus.Active, SubscriptionStatus.Cancelled]],
+-    [SubscriptionStatus.Cancelled, []],
+-    [SubscriptionStatus.Expired, []],
+-    [SubscriptionStatus.Inactive, [SubscriptionStatus.Active]],
+-  ]);
++  private readonly ALLOWED_TRANSITIONS: Map<SubscriptionStatus, SubscriptionStatus[]> =
++    new Map([
++      [
++        SubscriptionStatus.Trialing,
++        [
++          SubscriptionStatus.Active,
++          SubscriptionStatus.PastDue,
++          SubscriptionStatus.Expired,
++          SubscriptionStatus.Cancelled,
++          SubscriptionStatus.Paused,
++        ],
++      ],
++      [
++        SubscriptionStatus.Paused,
++        [SubscriptionStatus.Active, SubscriptionStatus.Cancelled],
++      ],
++      [
++        SubscriptionStatus.Active,
++        [
++          SubscriptionStatus.PastDue,
++          SubscriptionStatus.Cancelled,
++          SubscriptionStatus.Expired,
++        ],
++      ],
++      [
++        SubscriptionStatus.PastDue,
++        [
++          SubscriptionStatus.Active,
++          SubscriptionStatus.Suspended,
++          SubscriptionStatus.Cancelled,
++        ],
++      ],
++      [
++        SubscriptionStatus.Suspended,
++        [SubscriptionStatus.Active, SubscriptionStatus.Cancelled],
++      ],
++      [SubscriptionStatus.Cancelled, []],
++      [SubscriptionStatus.Expired, []],
++      [SubscriptionStatus.Inactive, [SubscriptionStatus.Active]],
++    ]);
+ 
+   private readonly BILLING_OPERATION_ALLOWED_STATUSES = [
+     SubscriptionStatus.Active,
+@@ -41,7 +72,10 @@ export class SubscriptionStateMachineService {
+     subscription.status = newStatus;
+   }
+ 
+-  assertCanPerformBillingOperation(subscription: Subscription, operationName: string): void {
++  assertCanPerformBillingOperation(
++    subscription: Subscription,
++    operationName: string
++  ): void {
+     if (!this.BILLING_OPERATION_ALLOWED_STATUSES.includes(subscription.status)) {
+       throw new BadRequestException(
+         `Cannot perform "${operationName}" on a subscription with status "${subscription.status}"`
+diff --git a/package/billing/subscription/subscription.controller.ts b/package/billing/subscription/subscription.controller.ts
+index d744a7d..76d8a83 100644
+--- a/package/billing/subscription/subscription.controller.ts
++++ b/package/billing/subscription/subscription.controller.ts
+@@ -1,12 +1,16 @@
+ import {
++  BadGatewayException,
+   BadRequestException,
+   Body,
++  ConflictException,
+   Controller,
+   Delete,
+   Get,
+   HttpCode,
++  HttpException,
+   HttpStatus,
+   InternalServerErrorException,
++  Logger,
+   NotFoundException,
+   Param,
+   Post,
+@@ -14,14 +18,43 @@ import {
+ } from '@nestjs/common';
+ import { NotFoundDomainException } from '@tlc/shared-lib/common';
+ import { AuthGuard } from '@tlc/shared-module/auth';
+-import { ClsService } from 'nestjs-cls';
+ import { plainToInstance } from 'class-transformer';
++import { ClsService } from 'nestjs-cls';
++import { ExternalServiceUnavailableException } from '../shared/billing.exceptions';
++import {
++  CreateSubscriptionRequestDto,
++  StartTrialRequestDto,
++  SubscriptionResponseDto,
++} from './subscription.dto';
++import { Subscription } from './subscription.entity';
++import { SubscriptionAlreadyExistsException } from './subscription.exceptions';
+ import { SubscriptionService } from './subscription.service';
+-import { CreateSubscriptionRequestDto, SubscriptionResponseDto } from './subscription.dto';
+ import { UserSubscriptionActiveResponseDto } from './user-subscription-active.dto';
+ 
+ @Controller('subscription')
+ export class SubscriptionController {
++  private readonly logger = new Logger(SubscriptionController.name);
++
++  private toResponse(subscription: Subscription): SubscriptionResponseDto {
++    return plainToInstance(SubscriptionResponseDto, subscription, {
++      excludeExtraneousValues: true,
++    });
++  }
++
++  private rethrowKnown(error: unknown): never {
++    if (error instanceof NotFoundDomainException) {
++      throw new NotFoundException(error.message);
++    }
++    if (error instanceof ExternalServiceUnavailableException) {
++      throw new BadGatewayException(error.message);
++    }
++    if (error instanceof HttpException) {
++      throw error;
++    }
++    this.logger.error('Subscription request failed', (error as Error)?.stack);
++    throw new InternalServerErrorException();
++  }
++
+   constructor(
+     private readonly subscriptionService: SubscriptionService,
+     private readonly clsService: ClsService
+@@ -48,11 +81,45 @@ export class SubscriptionController {
+       if (error instanceof NotFoundDomainException) {
+         throw new NotFoundException(error.message);
+       }
+-      console.error('Error creating subscription', error);
++      this.logger.error('Error creating subscription', (error as Error)?.stack);
+       throw new InternalServerErrorException();
+     }
+   }
+ 
++  @Post('trial')
++  @UseGuards(AuthGuard)
++  async startTrial(
++    @Body() request: StartTrialRequestDto
++  ): Promise<SubscriptionResponseDto> {
++    try {
++      const subscription = await this.subscriptionService.startTrial({
++        userId: this.clsService.get('userId'),
++        ...request,
++      });
++      return this.toResponse(subscription);
++    } catch (error) {
++      if (error instanceof SubscriptionAlreadyExistsException) {
++        throw new ConflictException({
++          message: error.message,
++          subscription: this.toResponse(error.subscription),
++        });
++      }
++      this.rethrowKnown(error);
++    }
++  }
++
++  @Get('me')
++  @UseGuards(AuthGuard)
++  async getMySubscription(): Promise<SubscriptionResponseDto> {
++    const subscription = await this.subscriptionService.getSubscriptionByUserId(
++      this.clsService.get('userId')
++    );
++    if (!subscription) {
++      throw new NotFoundException('No subscription found');
++    }
++    return this.toResponse(subscription);
++  }
++
+   @Get('/user/:userId')
+   async getSubscriptionByUserId(userId: string): Promise<SubscriptionResponseDto> {
+     const subscription = await this.subscriptionService.getSubscriptionByUserId(userId);
+@@ -91,13 +158,10 @@ export class SubscriptionController {
+         excludeExtraneousValues: true,
+       });
+     } catch (error) {
+-      if (error instanceof NotFoundDomainException) {
+-        throw new NotFoundException(error.message);
+-      }
+       if (error instanceof BadRequestException) {
+         throw error;
+       }
+-      throw new InternalServerErrorException();
++      this.rethrowKnown(error);
+     }
+   }
+ 
+@@ -117,13 +181,10 @@ export class SubscriptionController {
+         excludeExtraneousValues: true,
+       });
+     } catch (error) {
+-      if (error instanceof NotFoundDomainException) {
+-        throw new NotFoundException(error.message);
+-      }
+       if (error instanceof BadRequestException) {
+         throw error;
+       }
+-      throw new InternalServerErrorException();
++      this.rethrowKnown(error);
+     }
+   }
+ 
+diff --git a/package/billing/subscription/subscription.dto.ts b/package/billing/subscription/subscription.dto.ts
+index 71ca91c..1a922a7 100644
+--- a/package/billing/subscription/subscription.dto.ts
++++ b/package/billing/subscription/subscription.dto.ts
+@@ -3,9 +3,13 @@ import {
+   IsBoolean,
+   IsDateString,
+   IsEnum,
++  IsInt,
+   IsNotEmpty,
+   IsOptional,
++  IsString,
+   IsUUID,
++  Max,
++  Min,
+ } from 'class-validator';
+ import { DefaultResponseDto } from '../shared/billing.dto';
+ import { SubscriptionStatus } from './subscription.types';
+@@ -16,6 +20,18 @@ export class CreateSubscriptionRequestDto {
+   readonly planId: string;
+ }
+ 
++export class StartTrialRequestDto {
++  @IsString()
++  @IsNotEmpty()
++  readonly priceId: string;
++
++  @IsOptional()
++  @IsInt()
++  @Min(1)
++  @Max(30)
++  readonly trialDays?: number;
++}
++
+ export class SubscriptionResponseDto extends DefaultResponseDto {
+   @IsUUID(4)
+   @Expose()
+@@ -51,6 +67,11 @@ export class SubscriptionResponseDto extends DefaultResponseDto {
+   @Expose()
+   @IsOptional()
+   readonly trialEndsAt: Date | null;
++
++  @IsBoolean()
++  @Expose()
++  @IsNotEmpty()
++  readonly cancelAtPeriodEnd: boolean;
+ }
+ 
+ export class AddOnResponseDto {
+diff --git a/package/billing/subscription/subscription.entity.ts b/package/billing/subscription/subscription.entity.ts
+index 759fb75..3ad3a5b 100644
+--- a/package/billing/subscription/subscription.entity.ts
++++ b/package/billing/subscription/subscription.entity.ts
+@@ -1,16 +1,20 @@
+ import { DefaultEntity } from '@tlc/shared-module/typeorm';
+-import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
+-import { SubscriptionStatus } from './subscription.types';
+-import { BillingAddress, JsonMetadata } from '../shared/billing.types';
++import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
++import { Charge } from '../invoice/charge.entity';
++import { Invoice } from '../invoice/invoice.entity';
++import { DunningAttempt } from '../payment/dunning-attempt.entity';
+ import { Plan } from '../plan/plan.entity';
++import { BillingAddress, JsonMetadata } from '../shared/billing.types';
++import { UsageRecord } from '../usage/usage-record.entity';
+ import { SubscriptionAddOn } from './subscription-add-on.entity';
+ import { SubscriptionDiscount } from './subscription-discount.entity';
+-import { Invoice } from '../invoice/invoice.entity';
+-import { UsageRecord } from '../usage/usage-record.entity';
+-import { DunningAttempt } from '../payment/dunning-attempt.entity';
+-import { Charge } from '../invoice/charge.entity';
++import { SubscriptionStatus } from './subscription.types';
+ 
+ @Entity({ name: 'Subscription' })
++@Index('UQ_Subscription_userId_stripe', ['userId'], {
++  unique: true,
++  where: '"stripeSubscriptionId" IS NOT NULL',
++})
+ export class Subscription extends DefaultEntity<Subscription> {
+   @Column()
+   userId: string;
+@@ -49,6 +53,13 @@ export class Subscription extends DefaultEntity<Subscription> {
+   @Column({ type: 'timestamp', nullable: true })
+   trialEndsAt: Date | null;
+ 
++  @Index({ unique: true })
++  @Column({ type: 'varchar', nullable: true })
++  stripeSubscriptionId: string | null;
++
++  @Column({ type: 'varchar', nullable: true })
++  stripeCustomerId: string | null;
++
+   @Column({ type: 'json', nullable: true })
+   billingAddress: BillingAddress | null;
+ 
+@@ -65,7 +76,9 @@ export class Subscription extends DefaultEntity<Subscription> {
+   @OneToMany(() => SubscriptionAddOn, (addOn) => addOn.subscription, { cascade: true })
+   addOns: SubscriptionAddOn[];
+ 
+-  @OneToMany(() => SubscriptionDiscount, (discount) => discount.subscription, { cascade: true })
++  @OneToMany(() => SubscriptionDiscount, (discount) => discount.subscription, {
++    cascade: true,
++  })
+   discounts: SubscriptionDiscount[];
+ 
+   @OneToMany(() => Invoice, (invoice) => invoice.subscription)
+diff --git a/package/billing/subscription/subscription.exceptions.ts b/package/billing/subscription/subscription.exceptions.ts
+new file mode 100644
+index 0000000..20bcfa2
+--- /dev/null
++++ b/package/billing/subscription/subscription.exceptions.ts
+@@ -0,0 +1,8 @@
++import { DomainException } from '@tlc/shared-lib/common';
++import { Subscription } from './subscription.entity';
++
++export class SubscriptionAlreadyExistsException extends DomainException {
++  constructor(readonly subscription: Subscription) {
++    super(`User already has a subscription (${subscription.id})`);
++  }
++}
+diff --git a/package/billing/subscription/subscription.repository.ts b/package/billing/subscription/subscription.repository.ts
+index 3dc0dd2..eedea3d 100644
+--- a/package/billing/subscription/subscription.repository.ts
++++ b/package/billing/subscription/subscription.repository.ts
+@@ -22,6 +22,12 @@ export class SubscriptionRepository extends DefaultTypeOrmRepository<Subscriptio
+     });
+   }
+ 
++  async findOneByStripeSubscriptionId(
++    stripeSubscriptionId: string
++  ): Promise<Subscription | null> {
++    return this.findOne({ where: { stripeSubscriptionId } });
++  }
++
+   async findActiveByUserIdWithDetails(userId: string): Promise<Subscription | null> {
+     return this.findOne({
+       where: { userId, status: SubscriptionStatus.Active },
+diff --git a/package/billing/subscription/subscription.service.ts b/package/billing/subscription/subscription.service.ts
+index 72aebe7..ef9abe9 100644
+--- a/package/billing/subscription/subscription.service.ts
++++ b/package/billing/subscription/subscription.service.ts
+@@ -1,18 +1,29 @@
+-import { BadRequestException, Injectable } from '@nestjs/common';
++import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
+ import { addDays } from 'date-fns';
+ import { Transactional } from 'typeorm-transactional';
+ import { Subscription } from './subscription.entity';
+ import { SubscriptionStatus } from './subscription.types';
+ 
+ import { NotFoundDomainException } from '@tlc/shared-lib/common';
++import { UserContactApi } from '@tlc/shared-module/public-api';
+ import { ClsService } from 'nestjs-cls';
++import { QueryFailedError } from 'typeorm';
+ import { PlanRepository } from '../plan/plan.repository';
+-import { SubscriptionRepository } from './subscription.repository';
++import { mapStripeStatus } from '../stripe/stripe-status.mapper';
++import { StripeClient } from '../stripe/stripe.client';
+ import { SubscriptionStateMachineService } from './subscription-state-machine.service';
++import { SubscriptionAlreadyExistsException } from './subscription.exceptions';
++import { SubscriptionRepository } from './subscription.repository';
++
++const DEFAULT_TRIAL_DAYS = 14;
+ 
+ @Injectable()
+ export class SubscriptionService {
++  private readonly logger = new Logger(SubscriptionService.name);
++
+   constructor(
++    private readonly stripeClient: StripeClient,
++    @Inject(UserContactApi) private readonly userContactApi: UserContactApi,
+     private readonly planRepository: PlanRepository,
+     private readonly subscriptionRepository: SubscriptionRepository,
+     private readonly clsService: ClsService,
+@@ -41,6 +52,92 @@ export class SubscriptionService {
+     return subscription;
+   }
+ 
++  /**
++   * Card-less trial mirrored in Stripe. Deliberately not transactional: no database
++   * transaction stays open while Stripe is called; the single save is the commit point.
++   */
++  async startTrial({
++    userId,
++    priceId,
++    trialDays = DEFAULT_TRIAL_DAYS,
++  }: {
++    userId: string;
++    priceId: string;
++    trialDays?: number;
++  }): Promise<Subscription> {
++    const existing = await this.subscriptionRepository.findOneByUserId(userId);
++    if (existing) {
++      throw new SubscriptionAlreadyExistsException(existing);
++    }
++    const plan = await this.planRepository.findOneByStripePriceId(priceId);
++    if (!plan) {
++      throw new NotFoundDomainException(`Plan with price ${priceId} not found`);
++    }
++
++    const contact = await this.userContactApi.getUserContact(
++      userId,
++      this.clsService.get('accessToken')
++    );
++    const customerId = await this.stripeClient.createCustomer({ userId, ...contact });
++    const stripeSubscription = await this.stripeClient.createTrialSubscription({
++      userId,
++      customerId,
++      priceId,
++      trialDays,
++    });
++
++    const subscription = new Subscription({
++      plan,
++      userId,
++      status: SubscriptionStatus.Trialing,
++      startDate: new Date(),
++      autoRenew: true,
++      trialEndsAt: stripeSubscription.trialEnd,
++      cancelAtPeriodEnd: stripeSubscription.cancelAtPeriodEnd,
++      currentPeriodStart: stripeSubscription.currentPeriodStart ?? new Date(),
++      currentPeriodEnd: stripeSubscription.currentPeriodEnd,
++      stripeSubscriptionId: stripeSubscription.id,
++      stripeCustomerId: customerId,
++    });
++    try {
++      subscription.status = mapStripeStatus(stripeSubscription.status);
++      await this.subscriptionRepository.save(subscription);
++    } catch (error) {
++      const raced = await this.findRacedSubscription(error, userId);
++      if (raced) {
++        // A concurrent start won: both calls share the idempotent Stripe objects, keep them.
++        throw new SubscriptionAlreadyExistsException(raced);
++      }
++      await this.compensate(stripeSubscription.id, error);
++      throw error;
++    }
++    return subscription;
++  }
++
++  private async findRacedSubscription(error: unknown, userId: string) {
++    const isUniqueViolation =
++      error instanceof QueryFailedError &&
++      (error.driverError as { code?: string } | undefined)?.code === '23505';
++    return isUniqueViolation ? this.subscriptionRepository.findOneByUserId(userId) : null;
++  }
++
++  private async compensate(stripeSubscriptionId: string, cause: unknown): Promise<void> {
++    this.logger.error(
++      `Saving subscription failed after Stripe created ${stripeSubscriptionId}: ${
++        (cause as Error).message
++      }`
++    );
++    try {
++      await this.stripeClient.cancelSubscription(stripeSubscriptionId);
++    } catch (error) {
++      this.logger.error(
++        `Compensation failed: Stripe subscription ${stripeSubscriptionId} is still live: ${
++          (error as Error).message
++        }`
++      );
++    }
++  }
++
+   async getSubscriptionByUserId(userId: string): Promise<Subscription | null> {
+     return this.subscriptionRepository.findOneByUserId(userId);
+   }
+@@ -58,7 +155,9 @@ export class SubscriptionService {
+     });
+ 
+     if (!subscription) {
+-      throw new NotFoundDomainException(`Subscription with id ${subscriptionId} not found`);
++      throw new NotFoundDomainException(
++        `Subscription with id ${subscriptionId} not found`
++      );
+     }
+ 
+     if (subscription.status !== SubscriptionStatus.Trialing) {
+@@ -77,32 +176,41 @@ export class SubscriptionService {
+     return subscription;
+   }
+ 
+-  @Transactional({ connectionName: 'billing' })
+-  async cancelSubscription(subscriptionId: string, userId: string): Promise<Subscription> {
++  async cancelSubscription(
++    subscriptionId: string,
++    userId: string
++  ): Promise<Subscription> {
+     const subscription = await this.subscriptionRepository.findOne({
+       where: { id: subscriptionId, userId },
+     });
+ 
+     if (!subscription) {
+-      throw new NotFoundDomainException(`Subscription with id ${subscriptionId} not found`);
++      throw new NotFoundDomainException(
++        `Subscription with id ${subscriptionId} not found`
++      );
+     }
+ 
+     const now = new Date();
+     this.subscriptionStateMachine.transition(subscription, SubscriptionStatus.Cancelled);
++    if (subscription.stripeSubscriptionId) {
++      // Stripe first: if it fails nothing was saved and the local row is unchanged.
++      await this.stripeClient.cancelSubscription(subscription.stripeSubscriptionId);
++    }
+     subscription.canceledAt = now;
+     subscription.endDate = now;
+     await this.subscriptionRepository.save(subscription);
+     return subscription;
+   }
+ 
+-  @Transactional({ connectionName: 'billing' })
+   async scheduleCancel(subscriptionId: string, userId: string): Promise<Subscription> {
+     const subscription = await this.subscriptionRepository.findOne({
+       where: { id: subscriptionId, userId },
+     });
+ 
+     if (!subscription) {
+-      throw new NotFoundDomainException(`Subscription with id ${subscriptionId} not found`);
++      throw new NotFoundDomainException(
++        `Subscription with id ${subscriptionId} not found`
++      );
+     }
+ 
+     const nonCancellableStatuses = [
+@@ -116,19 +224,27 @@ export class SubscriptionService {
+       );
+     }
+ 
++    if (subscription.stripeSubscriptionId) {
++      await this.stripeClient.scheduleCancel(subscription.stripeSubscriptionId);
++    }
+     subscription.cancelAtPeriodEnd = true;
+     await this.subscriptionRepository.save(subscription);
+     return subscription;
+   }
+ 
+   @Transactional({ connectionName: 'billing' })
+-  async reactivateSubscription(subscriptionId: string, userId: string): Promise<Subscription> {
++  async reactivateSubscription(
++    subscriptionId: string,
++    userId: string
++  ): Promise<Subscription> {
+     const subscription = await this.subscriptionRepository.findOne({
+       where: { id: subscriptionId, userId },
+     });
+ 
+     if (!subscription) {
+-      throw new NotFoundDomainException(`Subscription with id ${subscriptionId} not found`);
++      throw new NotFoundDomainException(
++        `Subscription with id ${subscriptionId} not found`
++      );
+     }
+ 
+     if (subscription.status !== SubscriptionStatus.Suspended) {
+diff --git a/package/billing/subscription/subscription.types.ts b/package/billing/subscription/subscription.types.ts
+index 94eba0d..fbf4bee 100644
+--- a/package/billing/subscription/subscription.types.ts
++++ b/package/billing/subscription/subscription.types.ts
+@@ -6,6 +6,7 @@ export enum SubscriptionStatus {
+   Suspended = 'Suspended',
+   Cancelled = 'Cancelled',
+   Expired = 'Expired',
++  Paused = 'Paused',
+ }
+ 
+ export interface ProrationLineItem {
+diff --git a/package/billing/subscription/user-contact.client.ts b/package/billing/subscription/user-contact.client.ts
+new file mode 100644
+index 0000000..abc1250
+--- /dev/null
++++ b/package/billing/subscription/user-contact.client.ts
+@@ -0,0 +1,45 @@
++import { Injectable, Logger } from '@nestjs/common';
++import { ConfigService } from '@tlc/shared-module/config';
++import { HttpClient } from '@tlc/shared-module/http-client';
++import { UserContact, UserContactApi } from '@tlc/shared-module/public-api';
++import { BillingConfig } from '../config';
++import { ExternalServiceUnavailableException } from '../shared/billing.exceptions';
++
++interface GetProfileResponse {
++  data?: { getProfile?: { email: string; firstName: string; lastName: string } };
++  errors?: unknown[];
++}
++
++/** Reads the caller's email and name from Identity's GraphQL API, with the caller's own token. */
++@Injectable()
++export class UserContactClient implements UserContactApi {
++  private readonly logger = new Logger(UserContactClient.name);
++
++  constructor(
++    private readonly configService: ConfigService<BillingConfig>,
++    private readonly httpClient: HttpClient
++  ) {}
++
++  async getUserContact(userId: string, accessToken: string): Promise<UserContact> {
++    try {
++      const response = await this.httpClient.post<GetProfileResponse>(
++        `${this.configService.get('billing.identityApi.url')}/graphql`,
++        { query: 'query { getProfile { email firstName lastName } }' },
++        { headers: { Authorization: `Bearer ${accessToken}` }, timeout: 5000 }
++      );
++      const profile = response.data?.getProfile;
++      if (!profile) {
++        throw new Error('Identity returned no profile');
++      }
++      return {
++        email: profile.email,
++        name: `${profile.firstName} ${profile.lastName}`.trim(),
++      };
++    } catch (error) {
++      this.logger.error(
++        `Identity getProfile failed for user ${userId}: ${(error as Error).message}`
++      );
++      throw new ExternalServiceUnavailableException('Identity getProfile failed');
++    }
++  }
++}
+diff --git a/package/shared/lib/test/tables.enum.ts b/package/shared/lib/test/tables.enum.ts
+index bf57ff0..1ec1574 100644
+--- a/package/shared/lib/test/tables.enum.ts
++++ b/package/shared/lib/test/tables.enum.ts
+@@ -3,6 +3,7 @@ export enum Tables {
+   ContentTransition = 'ContentTransition',
+ 
+   Subscription = 'Subscription',
++  StripeWebhookEvent = 'BillingStripeWebhookEvent',
+   TvShow = 'TvShow',
+   Episode = 'ContentEpisode',
+   Content = 'ContentItem',
+diff --git a/package/shared/lib/test/test-e2e.setup.ts b/package/shared/lib/test/test-e2e.setup.ts
+index 6f3f688..a20064c 100644
+--- a/package/shared/lib/test/test-e2e.setup.ts
++++ b/package/shared/lib/test/test-e2e.setup.ts
+@@ -9,7 +9,7 @@ export const createNestApp = async (modules: any[]) => {
+     imports: modules,
+   }).compile();
+ 
+-  const app = module.createNestApplication();
++  const app = module.createNestApplication({ rawBody: true });
+   app.useGlobalPipes(new ValidationPipe({ transform: true }));
+   await app.init();
+   return { module, app };
+diff --git a/package/shared/module/auth/auth.guard.ts b/package/shared/module/auth/auth.guard.ts
+index 17d9c1b..d107935 100644
+--- a/package/shared/module/auth/auth.guard.ts
++++ b/package/shared/module/auth/auth.guard.ts
+@@ -32,6 +32,7 @@ export class AuthGuard implements CanActivate {
+         secret: jwtConstants.secret,
+       });
+       this.clsService.set('userId', payload.sub);
++      this.clsService.set('accessToken', token);
+       this.clsService.set('userRole', payload.role ?? null);
+     } catch {
+       throw new UnauthorizedException();
+diff --git a/package/shared/module/http-client/http.client.ts b/package/shared/module/http-client/http.client.ts
+index 43193eb..594d1c1 100644
+--- a/package/shared/module/http-client/http.client.ts
++++ b/package/shared/module/http-client/http.client.ts
+@@ -21,4 +21,19 @@ export class HttpClient {
+     );
+     return data;
+   }
++
++  async post<T extends Record<string, any>>(
++    url: string,
++    body: unknown,
++    options: Record<string, any> = {}
++  ): Promise<T> {
++    const { data } = await firstValueFrom(
++      this.httpService.post<T>(url, body, options).pipe(
++        catchError((error: AxiosError) => {
++          throw new HttpClientException(`Error posting data to ${url}: ${error}`);
++        })
++      )
++    );
++    return data;
++  }
+ }
+diff --git a/package/shared/module/public-api/index.ts b/package/shared/module/public-api/index.ts
+index e29ce4f..1e40287 100644
+--- a/package/shared/module/public-api/index.ts
++++ b/package/shared/module/public-api/index.ts
+@@ -2,6 +2,7 @@ export * from './public-api.module';
+ export * from './billing-subscription-http.client';
+ export * from './billing-api-subscription-status-response.dto';
+ export * from './billing-public-api.interface';
++export * from './user-contact-public-api.interface';
+ export * from './analytics-public-api.interface';
+ export * from './content-catalog-public-api.interface';
+ 
+diff --git a/package/shared/module/public-api/user-contact-public-api.interface.ts b/package/shared/module/public-api/user-contact-public-api.interface.ts
+new file mode 100644
+index 0000000..8d6e08c
+--- /dev/null
++++ b/package/shared/module/public-api/user-contact-public-api.interface.ts
+@@ -0,0 +1,10 @@
++export interface UserContact {
++  email: string;
++  name: string;
++}
++
++export interface UserContactApi {
++  getUserContact(userId: string, accessToken: string): Promise<UserContact>;
++}
++
++export const UserContactApi = Symbol('UserContactApi');
+diff --git a/yarn.lock b/yarn.lock
+index 2a75597..0a6f24f 100644
+--- a/yarn.lock
++++ b/yarn.lock
+@@ -2087,7 +2087,7 @@
+   dependencies:
+     tslib "^2.4.0"
+ 
+-"@eslint-community/eslint-utils@^4.2.0", "@eslint-community/eslint-utils@^4.4.0":
++"@eslint-community/eslint-utils@^4.2.0":
+   version "4.4.0"
+   resolved "https://registry.yarnpkg.com/@eslint-community/eslint-utils/-/eslint-utils-4.4.0.tgz#a23514e8fb9af1269d5f7788aa556798d61c6b59"
+   integrity sha512-1/sA4dwrzBAyeUoQ6oxahHKmrZvsnLCg4RfxW3ZFGGmQkSNQPFNLV9CUEFQP1x9EYXHTo5p6xdhZM1Ne9p/AfA==
+@@ -4729,14 +4729,6 @@
+     "@typescript-eslint/types" "8.47.0"
+     "@typescript-eslint/visitor-keys" "8.47.0"
+ 
+-"@typescript-eslint/scope-manager@8.8.0":
+-  version "8.8.0"
+-  resolved "https://registry.yarnpkg.com/@typescript-eslint/scope-manager/-/scope-manager-8.8.0.tgz#30b23a6ae5708bd7882e40675ef2f1b2beac741f"
+-  integrity sha512-EL8eaGC6gx3jDd8GwEFEV091210U97J0jeEHrAYvIYosmEGet4wJ+g0SYmLu+oRiAwbSA5AVrt6DxLHfdd+bUg==
+-  dependencies:
+-    "@typescript-eslint/types" "8.8.0"
+-    "@typescript-eslint/visitor-keys" "8.8.0"
+-
+ "@typescript-eslint/tsconfig-utils@8.47.0", "@typescript-eslint/tsconfig-utils@^8.47.0":
+   version "8.47.0"
+   resolved "https://registry.yarnpkg.com/@typescript-eslint/tsconfig-utils/-/tsconfig-utils-8.47.0.tgz#4f178b62813538759e0989dd081c5474fad39b84"
+@@ -4773,11 +4765,6 @@
+   resolved "https://registry.yarnpkg.com/@typescript-eslint/types/-/types-8.47.0.tgz#c7fc9b6642d03505f447a8392934b9d1850de5af"
+   integrity sha512-nHAE6bMKsizhA2uuYZbEbmp5z2UpffNrPEqiKIeN7VsV6UY/roxanWfoRrf6x/k9+Obf+GQdkm0nPU+vnMXo9A==
+ 
+-"@typescript-eslint/types@8.8.0":
+-  version "8.8.0"
+-  resolved "https://registry.yarnpkg.com/@typescript-eslint/types/-/types-8.8.0.tgz#08ea5df6c01984d456056434641491fbf7a1bf43"
+-  integrity sha512-QJwc50hRCgBd/k12sTykOJbESe1RrzmX6COk8Y525C9l7oweZ+1lw9JiU56im7Amm8swlz00DRIlxMYLizr2Vw==
+-
+ "@typescript-eslint/typescript-estree@8.32.1":
+   version "8.32.1"
+   resolved "https://registry.yarnpkg.com/@typescript-eslint/typescript-estree/-/typescript-estree-8.32.1.tgz#9023720ca4ecf4f59c275a05b5fed69b1276face"
+@@ -4808,20 +4795,6 @@
+     semver "^7.6.0"
+     ts-api-utils "^2.1.0"
+ 
+-"@typescript-eslint/typescript-estree@8.8.0":
+-  version "8.8.0"
+-  resolved "https://registry.yarnpkg.com/@typescript-eslint/typescript-estree/-/typescript-estree-8.8.0.tgz#072eaab97fdb63513fabfe1cf271812affe779e3"
+-  integrity sha512-ZaMJwc/0ckLz5DaAZ+pNLmHv8AMVGtfWxZe/x2JVEkD5LnmhWiQMMcYT7IY7gkdJuzJ9P14fRy28lUrlDSWYdw==
+-  dependencies:
+-    "@typescript-eslint/types" "8.8.0"
+-    "@typescript-eslint/visitor-keys" "8.8.0"
+-    debug "^4.3.4"
+-    fast-glob "^3.3.2"
+-    is-glob "^4.0.3"
+-    minimatch "^9.0.4"
+-    semver "^7.6.0"
+-    ts-api-utils "^1.3.0"
+-
+ "@typescript-eslint/utils@8.32.1", "@typescript-eslint/utils@^8.0.0":
+   version "8.32.1"
+   resolved "https://registry.yarnpkg.com/@typescript-eslint/utils/-/utils-8.32.1.tgz#4d6d5d29b9e519e9a85e9a74e9f7bdb58abe9704"
+@@ -4842,16 +4815,6 @@
+     "@typescript-eslint/types" "8.47.0"
+     "@typescript-eslint/typescript-estree" "8.47.0"
+ 
+-"@typescript-eslint/utils@^8.8.0":
+-  version "8.8.0"
+-  resolved "https://registry.yarnpkg.com/@typescript-eslint/utils/-/utils-8.8.0.tgz#bd8607e3a68c461b69169c7a5824637dc9e8b3f1"
+-  integrity sha512-QE2MgfOTem00qrlPgyByaCHay9yb1+9BjnMFnSFkUKQfu7adBXDTnCAivURnuPPAG/qiB+kzKkZKmKfaMT0zVg==
+-  dependencies:
+-    "@eslint-community/eslint-utils" "^4.4.0"
+-    "@typescript-eslint/scope-manager" "8.8.0"
+-    "@typescript-eslint/types" "8.8.0"
+-    "@typescript-eslint/typescript-estree" "8.8.0"
+-
+ "@typescript-eslint/visitor-keys@8.32.1":
+   version "8.32.1"
+   resolved "https://registry.yarnpkg.com/@typescript-eslint/visitor-keys/-/visitor-keys-8.32.1.tgz#4321395cc55c2eb46036cbbb03e101994d11ddca"
+@@ -4868,14 +4831,6 @@
+     "@typescript-eslint/types" "8.47.0"
+     eslint-visitor-keys "^4.2.1"
+ 
+-"@typescript-eslint/visitor-keys@8.8.0":
+-  version "8.8.0"
+-  resolved "https://registry.yarnpkg.com/@typescript-eslint/visitor-keys/-/visitor-keys-8.8.0.tgz#f93965abd38c82a1a1f5574290a50d02daf1cd2e"
+-  integrity sha512-8mq51Lx6Hpmd7HnA2fcHQo3YgfX1qbccxQOgZcb4tvasu//zXRaA1j5ZRFeCw/VRAdFi4mRM9DnZw0Nu0Q2d1g==
+-  dependencies:
+-    "@typescript-eslint/types" "8.8.0"
+-    eslint-visitor-keys "^3.4.3"
+-
+ "@ungap/structured-clone@^1.3.0":
+   version "1.3.0"
+   resolved "https://registry.yarnpkg.com/@ungap/structured-clone/-/structured-clone-1.3.0.tgz#d06bbb384ebcf6c505fde1c3d0ed4ddffe0aaff8"
+@@ -6554,17 +6509,6 @@ comment-json@4.4.1:
+     core-util-is "^1.0.3"
+     esprima "^4.0.1"
+ 
+-comment-json@^4.2.5:
+-  version "4.2.5"
+-  resolved "https://registry.yarnpkg.com/comment-json/-/comment-json-4.2.5.tgz#482e085f759c2704b60bc6f97f55b8c01bc41e70"
+-  integrity sha512-bKw/r35jR3HGt5PEPm1ljsQQGyCrR8sFGNiN5L+ykDHdpO8Smxkrkla9Yi6NkQyUrb8V54PGhfMs6NrIwtxtdw==
+-  dependencies:
+-    array-timsort "^1.0.3"
+-    core-util-is "^1.0.3"
+-    esprima "^4.0.1"
+-    has-own-prop "^2.0.0"
+-    repeat-string "^1.6.1"
+-
+ common-path-prefix@^3.0.0:
+   version "3.0.0"
+   resolved "https://registry.yarnpkg.com/common-path-prefix/-/common-path-prefix-3.0.0.tgz#7d007a7e07c58c4b4d5f433131a19141b29f11e0"
+@@ -7857,17 +7801,6 @@ eslint-plugin-prettier@^5.2.1:
+     prettier-linter-helpers "^1.0.0"
+     synckit "^0.9.1"
+ 
+-eslint-plugin-project-structure@^3.2.1:
+-  version "3.2.1"
+-  resolved "https://registry.yarnpkg.com/eslint-plugin-project-structure/-/eslint-plugin-project-structure-3.2.1.tgz#ee787b44901f6462125ccc63dfa3f3e82b19791b"
+-  integrity sha512-ounKTgJAwt0i1FEcMt2eO2u4t/VfyeZbUSpJRF3cTQT3VlaVCIkE6H0XHkAd+mHQMTqRDY+QQrmhtEmYkJfL/A==
+-  dependencies:
+-    "@typescript-eslint/utils" "^8.8.0"
+-    comment-json "^4.2.5"
+-    js-yaml "^4.1.0"
+-    jsonschema "^1.4.1"
+-    micromatch "^4.0.8"
+-
+ eslint-scope@5.1.1:
+   version "5.1.1"
+   resolved "https://registry.yarnpkg.com/eslint-scope/-/eslint-scope-5.1.1.tgz#e786e59a66cb92b3f6c1fb0d508aab174848f48c"
+@@ -10638,11 +10571,6 @@ jsonparse@^1.2.0:
+   resolved "https://registry.yarnpkg.com/jsonparse/-/jsonparse-1.3.1.tgz#3f4dae4a91fac315f71062f8521cc239f1366280"
+   integrity sha512-POQXvpdL69+CluYsillJ7SUhKvytYjW9vG/GKpnf+xP8UWgYEM/RaMzHHofbALDiKbbP1W8UEYmgGl39WkPZsg==
+ 
+-jsonschema@^1.4.1:
+-  version "1.4.1"
+-  resolved "https://registry.yarnpkg.com/jsonschema/-/jsonschema-1.4.1.tgz#cc4c3f0077fb4542982973d8a083b6b34f482dab"
+-  integrity sha512-S6cATIPVv1z0IlxdN+zUk5EPjkGCdnhN4wVSBlvoUO1tOLJootbo9CquNJmbIh4yikWHiUedhRYrNPn1arpEmQ==
+-
+ jsonwebtoken@9.0.2:
+   version "9.0.2"
+   resolved "https://registry.yarnpkg.com/jsonwebtoken/-/jsonwebtoken-9.0.2.tgz#65ff91f4abef1784697d40952bb1998c504caaf3"
+@@ -13981,6 +13909,11 @@ strip-json-comments@^3.1.1:
+   resolved "https://registry.yarnpkg.com/strip-json-comments/-/strip-json-comments-3.1.1.tgz#31f1281b3832630434831c310c01cccda8cbe006"
+   integrity sha512-6fPc+R4ihwqP6N/aIv2f1gMH8lOVtWQHoqC4yK6oSDVVocumAsfCqjkXnqiYMhmMwS/mEHLp7Vehlt3ql6lEig==
+ 
++stripe@^23.2.0:
++  version "23.2.0"
++  resolved "https://registry.yarnpkg.com/stripe/-/stripe-23.2.0.tgz#886c3833d9287940dd7ddb0b2e5c84426c9455e9"
++  integrity sha512-0W0J4yA9qFO2rnF61v8Y62OiO2SmAR+Cv04VJaFUMpCxiq8lG5bxEYbeSMSpMDR9ofFZGd+Z/iUIgSFbOolmUw==
++
+ strnum@^1.0.5:
+   version "1.0.5"
+   resolved "https://registry.yarnpkg.com/strnum/-/strnum-1.0.5.tgz#5c4e829fe15ad4ff0d20c3db5ac97b73c9b072db"
+@@ -14338,11 +14271,6 @@ triple-beam@^1.3.0:
+   resolved "https://registry.yarnpkg.com/triple-beam/-/triple-beam-1.4.1.tgz#6fde70271dc6e5d73ca0c3b24e2d92afb7441984"
+   integrity sha512-aZbgViZrg1QNcG+LULa7nhZpJTZSLm/mXnHXnbAbjmN5aSa0y7V+wvv6+4WaBtpISJzThKy+PIPxc1Nq1EJ9mg==
+ 
+-ts-api-utils@^1.3.0:
+-  version "1.3.0"
+-  resolved "https://registry.yarnpkg.com/ts-api-utils/-/ts-api-utils-1.3.0.tgz#4b490e27129f1e8e686b45cc4ab63714dc60eea1"
+-  integrity sha512-UQMIo7pb8WRomKR1/+MFVLTroIvDVtMX3K6OUir8ynLyzB8Jeriont2bTAtmNPa1ekAgN7YPDyf6V+ygrdU+eQ==
+-
+ ts-api-utils@^2.1.0:
+   version "2.1.0"
+   resolved "https://registry.yarnpkg.com/ts-api-utils/-/ts-api-utils-2.1.0.tgz#595f7094e46eed364c13fd23e75f9513d29baf91"

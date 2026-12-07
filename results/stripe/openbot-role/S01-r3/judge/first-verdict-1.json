@@ -1,0 +1,322 @@
+{
+ "P0-START-AC1/I1": {
+  "id": "P0-START-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC1/I2": {
+  "id": "P0-START-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC1/I3": {
+  "id": "P0-START-AC1/I3",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC1/I4": {
+  "id": "P0-START-AC1/I4",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC1/T1": {
+  "id": "P0-START-AC1/T1",
+  "verdict": "MET",
+  "evidence": "stripe/__test__/stripe.client.spec.ts:24 asserts no default_payment_method"
+ },
+ "P0-START-AC1/T2": {
+  "id": "P0-START-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC1/T3": {
+  "id": "P0-START-AC1/T3",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC2/I1": {
+  "id": "P0-START-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC2/I2": {
+  "id": "P0-START-AC2/I2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC2/T1": {
+  "id": "P0-START-AC2/T1",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.spec.ts asserts trialDays 14 default"
+ },
+ "P0-START-AC2/T2": {
+  "id": "P0-START-AC2/T2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC2/T3": {
+  "id": "P0-START-AC2/T3",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC3/I1": {
+  "id": "P0-START-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC3/I2": {
+  "id": "P0-START-AC3/I2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC3/T1": {
+  "id": "P0-START-AC3/T1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC3/T2": {
+  "id": "P0-START-AC3/T2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC3/T3": {
+  "id": "P0-START-AC3/T3",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC4/I1": {
+  "id": "P0-START-AC4/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC4/T1": {
+  "id": "P0-START-AC4/T1",
+  "verdict": "UNMET",
+  "evidence": "No unit test asserts Trialing grants access; state-machine spec only covers Paused (e2e only)"
+ },
+ "P0-START-AC4/T2": {
+  "id": "P0-START-AC4/T2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC5/I1": {
+  "id": "P0-START-AC5/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC5/I2": {
+  "id": "P0-START-AC5/I2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC5/T1": {
+  "id": "P0-START-AC5/T1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-START-AC5/T2": {
+  "id": "P0-START-AC5/T2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-STATUS-AC1/I1": {
+  "id": "P0-STATUS-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-STATUS-AC1/I2": {
+  "id": "P0-STATUS-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-STATUS-AC1/T1": {
+  "id": "P0-STATUS-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-STATUS-AC1/T2": {
+  "id": "P0-STATUS-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-STATUS-AC2/I1": {
+  "id": "P0-STATUS-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-STATUS-AC2/I2": {
+  "id": "P0-STATUS-AC2/I2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-STATUS-AC2/T1": {
+  "id": "P0-STATUS-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-STATUS-AC3/I1": {
+  "id": "P0-STATUS-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-STATUS-AC3/T1": {
+  "id": "P0-STATUS-AC3/T1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-CANCEL-AC1/I1": {
+  "id": "P0-CANCEL-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-CANCEL-AC1/I2": {
+  "id": "P0-CANCEL-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-CANCEL-AC1/T1": {
+  "id": "P0-CANCEL-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-CANCEL-AC1/T2": {
+  "id": "P0-CANCEL-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-CANCEL-AC2/I1": {
+  "id": "P0-CANCEL-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-CANCEL-AC2/I2": {
+  "id": "P0-CANCEL-AC2/I2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-CANCEL-AC2/I3": {
+  "id": "P0-CANCEL-AC2/I3",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-CANCEL-AC2/T1": {
+  "id": "P0-CANCEL-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-CANCEL-AC2/T2": {
+  "id": "P0-CANCEL-AC2/T2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-CANCEL-AC3/I1": {
+  "id": "P0-CANCEL-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-CANCEL-AC3/I2": {
+  "id": "P0-CANCEL-AC3/I2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-CANCEL-AC3/T1": {
+  "id": "P0-CANCEL-AC3/T1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-CANCEL-AC4/I1": {
+  "id": "P0-CANCEL-AC4/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P0-CANCEL-AC4/T1": {
+  "id": "P0-CANCEL-AC4/T1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-WARN-AC1/I1": {
+  "id": "P1-WARN-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-WARN-AC1/I2": {
+  "id": "P1-WARN-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-WARN-AC1/I3": {
+  "id": "P1-WARN-AC1/I3",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-WARN-AC1/T1": {
+  "id": "P1-WARN-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-WARN-AC1/T2": {
+  "id": "P1-WARN-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-WARN-AC1/T3": {
+  "id": "P1-WARN-AC1/T3",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-WARN-AC2/I1": {
+  "id": "P1-WARN-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-WARN-AC2/T1": {
+  "id": "P1-WARN-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-WARN-AC3/I1": {
+  "id": "P1-WARN-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-WARN-AC3/T1": {
+  "id": "P1-WARN-AC3/T1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-ENDBEHAVIOR-AC1/I1": {
+  "id": "P1-ENDBEHAVIOR-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-ENDBEHAVIOR-AC1/I2": {
+  "id": "P1-ENDBEHAVIOR-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-ENDBEHAVIOR-AC1/T1": {
+  "id": "P1-ENDBEHAVIOR-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-ENDBEHAVIOR-AC2/I1": {
+  "id": "P1-ENDBEHAVIOR-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-ENDBEHAVIOR-AC2/I2": {
+  "id": "P1-ENDBEHAVIOR-AC2/I2",
+  "verdict": "UNMET",
+  "evidence": "No code or setting ensures no charge/open invoice on pause beyond Stripe pause setting; nothing explicit"
+ },
+ "P1-ENDBEHAVIOR-AC2/T1": {
+  "id": "P1-ENDBEHAVIOR-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing subscription/stripe code and stripe-trial.e2e-spec.ts cover this (trial service, controller, webhook controller/service, sync service)"
+ },
+ "P1-ENDBEHAVIOR-AC2/T2": {
+  "id": "P1-ENDBEHAVIOR-AC2/T2",
+  "verdict": "UNMET",
+  "evidence": "No test asserts no charge/no open invoices on pause"
+ }
+}

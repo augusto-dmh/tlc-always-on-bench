@@ -1,0 +1,33 @@
+{
+ "name": "03-qa",
+ "seconds": 4500.0,
+ "exit": 124,
+ "timed_out": true,
+ "errors": [],
+ "final_text": "The working-tree run finished with 330 failures. I'll pull the failing test names while the baseline finishes.",
+ "input": 48,
+ "output": 253,
+ "reasoning": 0,
+ "cache_read": 2223591,
+ "cache_write": 91947,
+ "steps": 24,
+ "tool_calls": 24,
+ "usage_source": "stream",
+ "subagents": 0,
+ "models": [
+  "claude-haiku-5-5"
+ ],
+ "api_price_usd": 0,
+ "quota": {
+  "before": {
+   "five_hour": 0.74,
+   "seven_day": 0.52,
+   "five_hour_resets": 1796632200.224314
+  },
+  "after": {
+   "five_hour": 0,
+   "seven_day": 0.52,
+   "five_hour_resets": 1796650200
+  }
+ }
+}

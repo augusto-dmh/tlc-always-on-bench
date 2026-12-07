@@ -1,0 +1,33 @@
+{
+ "name": "02-build",
+ "seconds": 3007.9,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "Autonomous check: nothing to act on. The build is finished, the tree is clean at `6d5b00b`, and there is no PR for this run. Pushes and PRs are outside this run's standing orders, so I stopped the loop.",
+ "input": 640,
+ "output": 154827,
+ "reasoning": 0,
+ "cache_read": 78492672,
+ "cache_write": 348709,
+ "steps": 314,
+ "tool_calls": 307,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-haiku-5-5"
+ ],
+ "api_price_usd": 4.5389,
+ "quota": {
+  "before": {
+   "five_hour": 0.23,
+   "seven_day": 0.39,
+   "five_hour_resets": 1796614200.278741
+  },
+  "after": {
+   "five_hour": 0.44,
+   "seven_day": 0.4,
+   "five_hour_resets": 1796614200
+  }
+ }
+}

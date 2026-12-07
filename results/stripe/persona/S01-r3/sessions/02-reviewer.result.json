@@ -1,0 +1,33 @@
+{
+ "name": "02-reviewer",
+ "seconds": 73.4,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "ackoff or circuit breaker. `docs/integration-patterns.md` lists resilience sections as the convention, and this is a payment-provider integration. For the webhook path Stripe redelivers. For `startTrial` and cancel, the user sees 503.\n   - Add at least a bounded retry for GET and for idempotent POSTs, or record this as a conscious gap in the PR.\n\n10. **`package/billing/plan/plan.entity.ts` and the migration (QA-04), medium, disclosed.** No `stripePriceId` values are seeded and there is no way to set them. Until that happens, every `POST /subscription/trial` returns 404. This is a go-live blocker, so make it an explicit gating checklist item or add a seed or admin path.\n    - The new partial unique index `UQ_Subscription_userId_stripe` is correct, but the migration should be tested on a database with existing data. Tell ops that legacy rows are unaffected.\n\n11. **Webhook hardening, low-medium, partly disclosed.**\n    - There is no rate limit or body size cap on a public unauthenticated endpoint.\n    - `rawBody: true` buffers every request body in billing-api, not only the webhook route.\n    - Permanent failures (a Fakeflix-tagged Stripe subscription with no local row) return 5xx and are retried by Stripe for days, and the event is never recorded, so they are noisy.\n    - Consider returning 200 and logging an alert after a bounded number of attempts, or limit the raw body to the webhook route.\n\n12. **`package/billing/stripe/stripe-signature.service.ts`, low.** Only `v1` signatures are checked, which is correct. The code is otherwise fine (constant-time compare, tolerance, parse after verify). It has no direct unit tests. The signature and tolerance logic is security-critical, so add a spec under `stripe/__test__/` that covers multiple `v1` values, a non-numeric `t`, and an odd-length hex signature. `Buffer.from(hex)` silently truncates bad hex, and the length check covers it, but that deserves a test.\n\n13. **Behavioural gaps, low.**\n    - `startTrial` does not emit `SubscriptionStatusChanged`, so consumers never learn about the first state.\n    - Trials of 3 days or less emit `TrialEnding` immediately (disclosed). Suppress the event when `trial_end - now` is more than about 3 days from the original trial, or document it as a bug to fix before a consumer is added.\n    - `processTrialExpiry` is now dead for Stripe subscriptions and nothing schedules it. Remove it or leave a ticket.\n    - A paused subscription cannot be resumed through the API, and `schedule-cancel` rejects `Paused` while `DELETE` allows it. State the intended UX.\n\n14. **Tests and conventions, low.**\n    - There is no concurrency test for dedup or for duplicate trial starts.\n    - There is no test that a non-Fakeflix `customer.subscription.created` is ignored.\n    - There is no e2e test for the monolith case (see below).\n    - `.env.local` files with `sk_test_fake` are committed. They are harmless fake values, but make sure the `.env.local` convention really is meant to be committed.\n    - The migration contains the `UQ_Subscription_userId_stripe` name hand-set in the entity; that is fine.\n\n15. **Verification claims, medium process issue.** The summary says lint, unit, e2e and the build pass, but nothing ran against real Stripe, and I did not re-run them. Items 1, 2 and 3 are exactly the failure modes mocks hide.\n    - Run a smoke test against Stripe test mode (create trial, webhook via `stripe listen`, cancel, trial end with pause) before merging.\n    - `rawBody` is only enabled for billing-api. The monolith does not import `BillingModule` today, but if it ever does, the webhook will always return 400. Add a startup assertion or a comment next to the module.\n\nThe design is sound: signature-first public endpoint, Stripe as the source of truth, ownership checked in the query, and a DB-level uniqueness guard. But the retry and idempotency story is not yet production-safe (items 1 to 3), and go-live is blocked without seeded price ids (item 10).\n\n**CHANGES REQUESTED**",
+ "input": 6,
+ "output": 9234,
+ "reasoning": 0,
+ "cache_read": 159371,
+ "cache_write": 63605,
+ "steps": 3,
+ "tool_calls": 2,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "api_price_usd": 0.3627,
+ "quota": {
+  "before": {
+   "five_hour": 0.67,
+   "seven_day": 0.51,
+   "five_hour_resets": 1796632200.192289
+  },
+  "after": {
+   "five_hour": 0.67,
+   "seven_day": 0.51,
+   "five_hour_resets": 1796632200
+  }
+ }
+}

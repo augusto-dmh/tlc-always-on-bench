@@ -1,0 +1,322 @@
+{
+ "P0-START-AC1/I1": {
+  "id": "P0-START-AC1/I1",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.ts:93 creates Stripe trial sub and records it"
+ },
+ "P0-START-AC1/I2": {
+  "id": "P0-START-AC1/I2",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts createTrialSubscription sends no payment method"
+ },
+ "P0-START-AC1/I3": {
+  "id": "P0-START-AC1/I3",
+  "verdict": "MET",
+  "evidence": "subscription.dto.ts status exposed; Trialing recorded"
+ },
+ "P0-START-AC1/I4": {
+  "id": "P0-START-AC1/I4",
+  "verdict": "MET",
+  "evidence": "subscription.dto.ts trialEndsAt exposed"
+ },
+ "P0-START-AC1/T1": {
+  "id": "P0-START-AC1/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-START-AC1/T2": {
+  "id": "P0-START-AC1/T2",
+  "verdict": "MET",
+  "evidence": "subscription-trial.e2e-spec.ts:125 asserts status Trialing"
+ },
+ "P0-START-AC1/T3": {
+  "id": "P0-START-AC1/T3",
+  "verdict": "MET",
+  "evidence": "subscription-trial.e2e-spec.ts:127 asserts trialEndsAt"
+ },
+ "P0-START-AC2/I1": {
+  "id": "P0-START-AC2/I1",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.ts:49 default via DEFAULT_TRIAL_DAYS=14"
+ },
+ "P0-START-AC2/I2": {
+  "id": "P0-START-AC2/I2",
+  "verdict": "MET",
+  "evidence": "subscription.dto.ts @Min/@Max on trialDays"
+ },
+ "P0-START-AC2/T1": {
+  "id": "P0-START-AC2/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-START-AC2/T2": {
+  "id": "P0-START-AC2/T2",
+  "verdict": "MET",
+  "evidence": "e2e:150 trial_period_days '14' sent and trialEndsAt returned"
+ },
+ "P0-START-AC2/T3": {
+  "id": "P0-START-AC2/T3",
+  "verdict": "MET",
+  "evidence": "e2e rejects 0,31 with 400"
+ },
+ "P0-START-AC3/I1": {
+  "id": "P0-START-AC3/I1",
+  "verdict": "MET",
+  "evidence": "assertNoSubscription per user in service"
+ },
+ "P0-START-AC3/I2": {
+  "id": "P0-START-AC3/I2",
+  "verdict": "MET",
+  "evidence": "controller toHttpException returns subscription in 409"
+ },
+ "P0-START-AC3/T1": {
+  "id": "P0-START-AC3/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-START-AC3/T2": {
+  "id": "P0-START-AC3/T2",
+  "verdict": "MET",
+  "evidence": "e2e:269 asserts 409"
+ },
+ "P0-START-AC3/T3": {
+  "id": "P0-START-AC3/T3",
+  "verdict": "MET",
+  "evidence": "e2e:281 asserts body.subscription fields"
+ },
+ "P0-START-AC4/I1": {
+  "id": "P0-START-AC4/I1",
+  "verdict": "MET",
+  "evidence": "state machine ACCESS_GRANTED_STATUSES includes Trialing"
+ },
+ "P0-START-AC4/T1": {
+  "id": "P0-START-AC4/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-START-AC4/T2": {
+  "id": "P0-START-AC4/T2",
+  "verdict": "MET",
+  "evidence": "e2e:181 /active returns isActive true after trial start"
+ },
+ "P0-START-AC5/I1": {
+  "id": "P0-START-AC5/I1",
+  "verdict": "MET",
+  "evidence": "controller maps Stripe/identity failures to 503/502"
+ },
+ "P0-START-AC5/I2": {
+  "id": "P0-START-AC5/I2",
+  "verdict": "MET",
+  "evidence": "idempotency keys, lease claim, insertOrGet"
+ },
+ "P0-START-AC5/T1": {
+  "id": "P0-START-AC5/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-START-AC5/T2": {
+  "id": "P0-START-AC5/T2",
+  "verdict": "MET",
+  "evidence": "e2e:323 503 then retry yields one row"
+ },
+ "P0-STATUS-AC1/I1": {
+  "id": "P0-STATUS-AC1/I1",
+  "verdict": "MET",
+  "evidence": "GET subscription/me returns status"
+ },
+ "P0-STATUS-AC1/I2": {
+  "id": "P0-STATUS-AC1/I2",
+  "verdict": "MET",
+  "evidence": "response DTO includes trialEndsAt"
+ },
+ "P0-STATUS-AC1/T1": {
+  "id": "P0-STATUS-AC1/T1",
+  "verdict": "MET",
+  "evidence": "e2e:493 asserts status"
+ },
+ "P0-STATUS-AC1/T2": {
+  "id": "P0-STATUS-AC1/T2",
+  "verdict": "MET",
+  "evidence": "e2e:493 asserts trialEndsAt"
+ },
+ "P0-STATUS-AC2/I1": {
+  "id": "P0-STATUS-AC2/I1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-STATUS-AC2/I2": {
+  "id": "P0-STATUS-AC2/I2",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-STATUS-AC2/T1": {
+  "id": "P0-STATUS-AC2/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-STATUS-AC3/I1": {
+  "id": "P0-STATUS-AC3/I1",
+  "verdict": "MET",
+  "evidence": "controller throws 404 'User has no subscription'"
+ },
+ "P0-STATUS-AC3/T1": {
+  "id": "P0-STATUS-AC3/T1",
+  "verdict": "MET",
+  "evidence": "e2e:515 asserts 404 message"
+ },
+ "P0-CANCEL-AC1/I1": {
+  "id": "P0-CANCEL-AC1/I1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-CANCEL-AC1/I2": {
+  "id": "P0-CANCEL-AC1/I2",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelSubscription sets Cancelled"
+ },
+ "P0-CANCEL-AC1/T1": {
+  "id": "P0-CANCEL-AC1/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-CANCEL-AC1/T2": {
+  "id": "P0-CANCEL-AC1/T2",
+  "verdict": "MET",
+  "evidence": "subscription-lifecycle e2e:252 asserts Cancelled in response and row"
+ },
+ "P0-CANCEL-AC2/I1": {
+  "id": "P0-CANCEL-AC2/I1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-CANCEL-AC2/I2": {
+  "id": "P0-CANCEL-AC2/I2",
+  "verdict": "MET",
+  "evidence": "scheduleCancel leaves status unchanged so access retained"
+ },
+ "P0-CANCEL-AC2/I3": {
+  "id": "P0-CANCEL-AC2/I3",
+  "verdict": "MET",
+  "evidence": "scheduleCancel returns cancelAtPeriodEnd true"
+ },
+ "P0-CANCEL-AC2/T1": {
+  "id": "P0-CANCEL-AC2/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-CANCEL-AC2/T2": {
+  "id": "P0-CANCEL-AC2/T2",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-CANCEL-AC3/I1": {
+  "id": "P0-CANCEL-AC3/I1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-CANCEL-AC3/I2": {
+  "id": "P0-CANCEL-AC3/I2",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-CANCEL-AC3/T1": {
+  "id": "P0-CANCEL-AC3/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P0-CANCEL-AC4/I1": {
+  "id": "P0-CANCEL-AC4/I1",
+  "verdict": "MET",
+  "evidence": "cancelSubscription queries by id and userId -> 404"
+ },
+ "P0-CANCEL-AC4/T1": {
+  "id": "P0-CANCEL-AC4/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-WARN-AC1/I1": {
+  "id": "P1-WARN-AC1/I1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-WARN-AC1/I2": {
+  "id": "P1-WARN-AC1/I2",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-WARN-AC1/I3": {
+  "id": "P1-WARN-AC1/I3",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-WARN-AC1/T1": {
+  "id": "P1-WARN-AC1/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-WARN-AC1/T2": {
+  "id": "P1-WARN-AC1/T2",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-WARN-AC1/T3": {
+  "id": "P1-WARN-AC1/T3",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-WARN-AC2/I1": {
+  "id": "P1-WARN-AC2/I1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-WARN-AC2/T1": {
+  "id": "P1-WARN-AC2/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-WARN-AC3/I1": {
+  "id": "P1-WARN-AC3/I1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-WARN-AC3/T1": {
+  "id": "P1-WARN-AC3/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-ENDBEHAVIOR-AC1/I1": {
+  "id": "P1-ENDBEHAVIOR-AC1/I1",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts sets missing_payment_method 'pause'"
+ },
+ "P1-ENDBEHAVIOR-AC1/I2": {
+  "id": "P1-ENDBEHAVIOR-AC1/I2",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-ENDBEHAVIOR-AC1/T1": {
+  "id": "P1-ENDBEHAVIOR-AC1/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-ENDBEHAVIOR-AC2/I1": {
+  "id": "P1-ENDBEHAVIOR-AC2/I1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-ENDBEHAVIOR-AC2/I2": {
+  "id": "P1-ENDBEHAVIOR-AC2/I2",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-ENDBEHAVIOR-AC2/T1": {
+  "id": "P1-ENDBEHAVIOR-AC2/T1",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ },
+ "P1-ENDBEHAVIOR-AC2/T2": {
+  "id": "P1-ENDBEHAVIOR-AC2/T2",
+  "verdict": "UNMET",
+  "evidence": "not found in diff/repo (no unit tests, webhook endpoint, Stripe cancel, or trial-end triggers)"
+ }
+}

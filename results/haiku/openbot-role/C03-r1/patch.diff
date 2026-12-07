@@ -1,0 +1,1751 @@
+diff --git a/.changes/shared-every-environment-variable-of-a.md b/.changes/shared-every-environment-variable-of-a.md
+new file mode 100644
+index 0000000..cd7d6a1
+--- /dev/null
++++ b/.changes/shared-every-environment-variable-of-a.md
+@@ -0,0 +1,7 @@
++---
++type: fixed
++---
++Shared every environment variable of a Docker Compose resource with all of its containers, so a container could read the secrets of the others
++
++- Each variable goes to all containers unless it is limited with the `Containers` setting of the variable, the `containers=` flag of the developer view, or the `compose_services` field of the API
++- Each Compose service gets its own env file with the variables that are scoped to it or to every service
+diff --git a/app/Http/Controllers/Api/ApplicationsController.php b/app/Http/Controllers/Api/ApplicationsController.php
+index 6a6f575..1e765ba 100644
+--- a/app/Http/Controllers/Api/ApplicationsController.php
++++ b/app/Http/Controllers/Api/ApplicationsController.php
+@@ -4303,7 +4303,7 @@ public function envs(Request $request)
+     )]
+     public function update_env_by_uuid(Request $request)
+     {
+-        $allowedFields = ['key', 'value', 'is_preview', 'is_literal', 'is_multiline', 'is_shown_once', 'is_runtime', 'is_buildtime', 'comment'];
++        $allowedFields = ['key', 'value', 'is_preview', 'is_literal', 'is_multiline', 'is_shown_once', 'is_runtime', 'is_buildtime', 'comment', 'compose_services'];
+         $teamId = getTeamIdFromToken();
+ 
+         if (is_null($teamId)) {
+@@ -4338,7 +4338,10 @@ public function update_env_by_uuid(Request $request)
+             'is_runtime' => 'boolean',
+             'is_buildtime' => 'boolean',
+             'comment' => 'string|nullable|max:256',
++            'compose_services' => 'array|nullable',
++            'compose_services.*' => 'string',
+         ]);
++        $validator->after(fn ($validator) => EnvironmentVariable::addComposeServicesErrors($validator, $request->input('compose_services'), $application));
+ 
+         $extraFields = array_diff(array_keys($request->all()), $allowedFields);
+         if ($validator->fails() || ! empty($extraFields)) {
+@@ -4368,6 +4371,9 @@ public function update_env_by_uuid(Request $request)
+             $env->value = $request->value;
+         }
+         $env->fill($request->only(['is_literal', 'is_multiline', 'is_shown_once', 'is_runtime', 'is_buildtime', 'comment']));
++        if ($request->has('compose_services')) {
++            $env->compose_services = $request->input('compose_services');
++        }
+         // One audit row with the application context, instead of a second row from the model.
+         $env->withoutAuditLogging(fn () => $env->save());
+         $changedFields = auditSavedFields($env);
+@@ -4493,7 +4499,7 @@ public function create_bulk_envs(Request $request)
+             ], 400);
+         }
+         $bulk_data = collect($bulk_data)->map(function ($item) {
+-            $item = collect($item)->only(['key', 'value', 'is_preview', 'is_literal', 'is_multiline', 'is_shown_once', 'is_runtime', 'is_buildtime', 'comment', 'copy_value_to_preview']);
++            $item = collect($item)->only(['key', 'value', 'is_preview', 'is_literal', 'is_multiline', 'is_shown_once', 'is_runtime', 'is_buildtime', 'comment', 'copy_value_to_preview', 'compose_services']);
+ 
+             if ($item->has('key')) {
+                 $item->put('key', ValidationPatterns::normalizeEnvironmentVariableKey((string) $item->get('key')));
+@@ -4501,7 +4507,7 @@ public function create_bulk_envs(Request $request)
+ 
+             return $item;
+         });
+-        $returnedEnvs = collect();
++        // Every item is checked before any is saved, so that a rejected request changes no variable.
+         foreach ($bulk_data as $item) {
+             $validator = customApiValidator($item, [
+                 'key' => ValidationPatterns::environmentVariableKeyRules(),
+@@ -4514,13 +4520,20 @@ public function create_bulk_envs(Request $request)
+                 'is_buildtime' => 'boolean',
+                 'comment' => 'string|nullable|max:256',
+                 'copy_value_to_preview' => 'boolean|nullable',
++                'compose_services' => 'array|nullable',
++                'compose_services.*' => 'string',
+             ]);
++            $validator->after(fn ($validator) => EnvironmentVariable::addComposeServicesErrors($validator, $item->get('compose_services'), $application));
+             if ($validator->fails()) {
+                 return response()->json([
+                     'message' => 'Validation failed.',
+                     'errors' => $validator->errors(),
+                 ], 422);
+             }
++        }
++
++        $returnedEnvs = collect();
++        foreach ($bulk_data as $item) {
+             $is_preview = $item->get('is_preview') ?? false;
+             $is_literal = $item->get('is_literal') ?? false;
+             $is_multi_line = $item->get('is_multiline') ?? false;
+@@ -4532,7 +4545,7 @@ public function create_bulk_envs(Request $request)
+                     if ($item->has('value')) {
+                         $env->value = $item->get('value');
+                     }
+-                    $env->fill($item->only(['is_literal', 'is_multiline', 'is_shown_once', 'is_runtime', 'is_buildtime', 'comment'])->all());
++                    $env->fill($item->only(['is_literal', 'is_multiline', 'is_shown_once', 'is_runtime', 'is_buildtime', 'comment', 'compose_services'])->all());
+                     $env->save();
+                 } else {
+                     $env = $application->environment_variables()->create([
+@@ -4545,6 +4558,7 @@ public function create_bulk_envs(Request $request)
+                         'is_runtime' => $item->get('is_runtime', true),
+                         'is_buildtime' => $item->get('is_buildtime', true),
+                         'comment' => $item->get('comment'),
++                        'compose_services' => $item->get('compose_services'),
+                         'resourceable_type' => get_class($application),
+                         'resourceable_id' => $application->id,
+                     ]);
+@@ -4555,7 +4569,7 @@ public function create_bulk_envs(Request $request)
+                     if ($item->has('value')) {
+                         $env->value = $item->get('value');
+                     }
+-                    $env->fill($item->only(['is_literal', 'is_multiline', 'is_shown_once', 'is_runtime', 'is_buildtime', 'comment'])->all());
++                    $env->fill($item->only(['is_literal', 'is_multiline', 'is_shown_once', 'is_runtime', 'is_buildtime', 'comment', 'compose_services'])->all());
+                     $env->save();
+                 } else {
+                     $env = $application->environment_variables()->make([
+@@ -4568,6 +4582,7 @@ public function create_bulk_envs(Request $request)
+                         'is_runtime' => $item->get('is_runtime', true),
+                         'is_buildtime' => $item->get('is_buildtime', true),
+                         'comment' => $item->get('comment'),
++                        'compose_services' => $item->get('compose_services'),
+                         'resourceable_type' => get_class($application),
+                         'resourceable_id' => $application->id,
+                     ]);
+@@ -4660,7 +4675,7 @@ public function create_bulk_envs(Request $request)
+     )]
+     public function create_env(Request $request)
+     {
+-        $allowedFields = ['key', 'value', 'is_preview', 'is_literal', 'is_multiline', 'is_shown_once', 'is_runtime', 'is_buildtime', 'comment', 'copy_value_to_preview'];
++        $allowedFields = ['key', 'value', 'is_preview', 'is_literal', 'is_multiline', 'is_shown_once', 'is_runtime', 'is_buildtime', 'comment', 'copy_value_to_preview', 'compose_services'];
+         $teamId = getTeamIdFromToken();
+ 
+         if (is_null($teamId)) {
+@@ -4691,7 +4706,10 @@ public function create_env(Request $request)
+             'is_buildtime' => 'boolean',
+             'comment' => 'string|nullable|max:256',
+             'copy_value_to_preview' => 'boolean|nullable',
++            'compose_services' => 'array|nullable',
++            'compose_services.*' => 'string',
+         ]);
++        $validator->after(fn ($validator) => EnvironmentVariable::addComposeServicesErrors($validator, $request->input('compose_services'), $application));
+ 
+         $extraFields = array_diff(array_keys($request->all()), $allowedFields);
+         if ($validator->fails() || ! empty($extraFields)) {
+@@ -4727,6 +4745,7 @@ public function create_env(Request $request)
+                     'is_runtime' => $request->is_runtime ?? true,
+                     'is_buildtime' => $request->is_buildtime ?? true,
+                     'comment' => $request->comment ?? null,
++                    'compose_services' => $request->input('compose_services'),
+                     'resourceable_type' => get_class($application),
+                     'resourceable_id' => $application->id,
+                 ]);
+@@ -4760,6 +4779,7 @@ public function create_env(Request $request)
+                     'is_runtime' => $request->is_runtime ?? true,
+                     'is_buildtime' => $request->is_buildtime ?? true,
+                     'comment' => $request->comment ?? null,
++                    'compose_services' => $request->input('compose_services'),
+                     'resourceable_type' => get_class($application),
+                     'resourceable_id' => $application->id,
+                 ]);
+diff --git a/app/Http/Controllers/Api/ServicesController.php b/app/Http/Controllers/Api/ServicesController.php
+index 9851957..4b678d7 100644
+--- a/app/Http/Controllers/Api/ServicesController.php
++++ b/app/Http/Controllers/Api/ServicesController.php
+@@ -1555,7 +1555,10 @@ public function update_env_by_uuid(Request $request)
+             'is_multiline' => 'boolean',
+             'is_shown_once' => 'boolean',
+             'comment' => 'string|nullable|max:256',
++            'compose_services' => 'array|nullable',
++            'compose_services.*' => 'string',
+         ]);
++        $validator->after(fn ($validator) => EnvironmentVariable::addComposeServicesErrors($validator, $request->input('compose_services'), $service));
+ 
+         if ($validator->fails()) {
+             return response()->json([
+@@ -1585,6 +1588,9 @@ public function update_env_by_uuid(Request $request)
+         if ($request->has('comment')) {
+             $env->comment = $request->comment;
+         }
++        if ($request->has('compose_services')) {
++            $env->compose_services = $request->input('compose_services');
++        }
+         // One audit row with the service context, instead of a second row from the model.
+         $env->withoutAuditLogging(fn () => $env->save());
+         $changedFields = auditSavedFields($env);
+@@ -1701,9 +1707,10 @@ public function create_bulk_envs(Request $request)
+             return response()->json(['message' => 'Bulk data is required.'], 400);
+         }
+ 
+-        $updatedEnvs = collect();
++        // Every item is checked before any is saved, so that a rejected request changes no variable.
++        $items = [];
+         foreach ($bulk_data as $item) {
+-            $item = Arr::only($item, ['key', 'value', 'is_literal', 'is_multiline', 'is_shown_once', 'comment']);
++            $item = Arr::only($item, ['key', 'value', 'is_literal', 'is_multiline', 'is_shown_once', 'comment', 'compose_services']);
+             if (array_key_exists('key', $item)) {
+                 $item['key'] = ValidationPatterns::normalizeEnvironmentVariableKey((string) $item['key']);
+             }
+@@ -1715,7 +1722,10 @@ public function create_bulk_envs(Request $request)
+                 'is_multiline' => 'boolean',
+                 'is_shown_once' => 'boolean',
+                 'comment' => 'string|nullable|max:256',
++                'compose_services' => 'array|nullable',
++                'compose_services.*' => 'string',
+             ]);
++            $validator->after(fn ($validator) => EnvironmentVariable::addComposeServicesErrors($validator, $item['compose_services'] ?? null, $service));
+ 
+             if ($validator->fails()) {
+                 return response()->json([
+@@ -1723,6 +1733,11 @@ public function create_bulk_envs(Request $request)
+                     'errors' => $validator->errors(),
+                 ], 422);
+             }
++            $items[] = $item;
++        }
++
++        $updatedEnvs = collect();
++        foreach ($items as $item) {
+             $key = str($item['key'])->trim()->replace(' ', '_')->value;
+             $env = $service->environment_variables()->updateOrCreate(
+                 ['key' => $key],
+@@ -1837,7 +1852,10 @@ public function create_env(Request $request)
+             'is_multiline' => 'boolean',
+             'is_shown_once' => 'boolean',
+             'comment' => 'string|nullable|max:256',
++            'compose_services' => 'array|nullable',
++            'compose_services.*' => 'string',
+         ]);
++        $validator->after(fn ($validator) => EnvironmentVariable::addComposeServicesErrors($validator, $request->input('compose_services'), $service));
+ 
+         if ($validator->fails()) {
+             return response()->json([
+@@ -1861,6 +1879,7 @@ public function create_env(Request $request)
+             'is_multiline' => $request->is_multiline ?? false,
+             'is_shown_once' => $request->is_shown_once ?? false,
+             'comment' => $request->comment ?? null,
++            'compose_services' => $request->input('compose_services'),
+         ]);
+ 
+         auditLog('api.service.env_created', [
+diff --git a/app/Jobs/ApplicationDeploymentJob.php b/app/Jobs/ApplicationDeploymentJob.php
+index 1c34be7..def7d7a 100644
+--- a/app/Jobs/ApplicationDeploymentJob.php
++++ b/app/Jobs/ApplicationDeploymentJob.php
+@@ -209,6 +209,12 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
+ 
+     private $env_args;
+ 
++    /** @var array<string, list<string>>|null Compose services of each scoped variable. Null: read from the application. */
++    private ?array $compose_environment_scopes = null;
++
++    /** @var list<string>|null Service names of the parsed Compose file, each with its own env file. */
++    private ?array $compose_env_service_names = null;
++
+     /** @var array<string, string>|null */
+     private ?array $remote_secrets_cache = null;
+ 
+@@ -949,14 +955,9 @@ private function deploy_docker_compose_buildpack()
+             }
+         } else {
+             $composeFile = $this->parseComposeFileForDeployment();
+-            // Always add .env file to services
+-            $services = collect(data_get($composeFile, 'services', []));
+-            $services = $services->map(function ($service, $name) {
+-                $service['env_file'] = ['.env'];
+-
+-                return $service;
+-            });
+-            $composeFile['services'] = $services->toArray();
++            // Each service gets an env file with the variables scoped to it. The .env file keeps all of them for interpolation.
++            $this->compose_environment_scopes = $this->composeEnvironmentScopes();
++            $composeFile = $this->scope_compose_service_environment($composeFile);
+ 
+             // Add build secrets to compose file if enabled and BuildKit is supported
+             if ($this->dockerSecretsSupported && ! empty($this->build_secrets)) {
+@@ -979,6 +980,10 @@ private function deploy_docker_compose_buildpack()
+             'hidden' => true,
+         ]);
+ 
++        if ($this->compose_env_service_names !== null) {
++            $this->save_compose_service_environment_files($this->generate_runtime_environment_variables());
++        }
++
+         if ($this->can_reuse_docker_compose_images($composeFile)) {
+             $this->skip_build = true;
+         } else {
+@@ -1138,6 +1143,150 @@ private function compose_build_interpolation_variables(mixed $composeFile, Colle
+             ->values();
+     }
+ 
++    /**
++     * The variables of the deployment that carry a Compose service scope, as [key => services]. The result set on
++     * the job is used as is.
++     *
++     * @return array<string, list<string>>
++     */
++    private function composeEnvironmentScopes(): array
++    {
++        if ($this->compose_environment_scopes !== null) {
++            return $this->compose_environment_scopes;
++        }
++
++        return composeEnvironmentVariableScopes($this->pull_request_id === 0
++            ? $this->application->environment_variables
++            : $this->application->environment_variables_preview);
++    }
++
++    /**
++     * Gives each service of the parsed Compose file its own env file, which holds the variables scoped to that service
++     * and the unscoped ones. A build argument scoped to a service is also added to the service's build section, when
++     * build arguments go on the command line.
++     *
++     * @param  array<string, mixed>  $composeFile
++     * @return array<string, mixed>
++     */
++    private function scope_compose_service_environment(array $composeFile): array
++    {
++        $scopes = $this->composeEnvironmentScopes();
++        $buildArgsOnCommandLine = ! $this->application->settings->use_build_secrets && $this->build_args instanceof Collection;
++        $envArgs = $this->env_args instanceof Collection ? $this->env_args : collect();
++
++        $this->compose_env_service_names = [];
++        foreach (data_get($composeFile, 'services', []) as $serviceName => $service) {
++            $serviceName = (string) $serviceName;
++            $this->compose_env_service_names[] = $serviceName;
++            $service['env_file'] = [composeServiceEnvironmentFile($serviceName)];
++
++            $scopedServiceName = $this->composeServiceNameWithoutPreviewSuffix($serviceName);
++            if ($buildArgsOnCommandLine && isset($service['build'])) {
++                $scopedBuildArgs = $envArgs->keys()
++                    ->map(fn ($key): string => (string) $key)
++                    ->filter(fn (string $key): bool => in_array($scopedServiceName, $scopes[$key] ?? [], true))
++                    ->values()
++                    ->all();
++                if ($scopedBuildArgs !== []) {
++                    $service['build'] = $this->withScopedBuildArgs($service['build'], $scopedBuildArgs);
++                }
++            }
++
++            $composeFile['services'][$serviceName] = $service;
++        }
++
++        return $composeFile;
++    }
++
++    /**
++     * @param  list<string>  $keys  Build argument names, added as bare items unless the build section has them already.
++     * @return array<string, mixed>|list<mixed>
++     */
++    private function withScopedBuildArgs(mixed $build, array $keys): array
++    {
++        $build = is_string($build) ? ['context' => $build] : (array) $build;
++        $args = (array) ($build['args'] ?? []);
++
++        foreach ($keys as $key) {
++            if (array_is_list($args)) {
++                if (! in_array($key, $args, true)) {
++                    $args[] = $key;
++                }
++            } elseif (! array_key_exists($key, $args)) {
++                $args[$key] = null;
++            }
++        }
++
++        $build['args'] = $args;
++
++        return $build;
++    }
++
++    /**
++     * The service name without the preview suffix, which is how the variables are scoped.
++     */
++    private function composeServiceNameWithoutPreviewSuffix(string $serviceName): string
++    {
++        $suffix = addPreviewDeploymentSuffix('', $this->pull_request_id);
++
++        return $suffix !== '' && str_ends_with($serviceName, $suffix)
++            ? substr($serviceName, 0, -strlen($suffix))
++            : $serviceName;
++    }
++
++    /**
++     * Writes the env file of each service of the parsed Compose file, so that each container reads only its own
++     * variables. Does nothing for other deployments.
++     */
++    private function save_compose_service_environment_files(Collection $environmentVariables): void
++    {
++        if ($this->compose_env_service_names === null) {
++            return;
++        }
++
++        $scopes = $this->composeEnvironmentScopes();
++        foreach ($this->compose_env_service_names as $serviceName) {
++            $serviceLines = composeEnvironmentLinesForService(
++                $environmentVariables,
++                $scopes,
++                $this->composeServiceNameWithoutPreviewSuffix($serviceName),
++            );
++            $fileName = composeServiceEnvironmentFile($serviceName);
++            $envsBase64 = base64_encode($serviceLines->implode("\n"));
++
++            $this->execute_remote_command([
++                executeInDocker($this->deployment_uuid, "rm -f {$this->workdir}/{$fileName} && echo '{$envsBase64}' | base64 -d | tee {$this->workdir}/{$fileName} > /dev/null"),
++                'skip_command_log' => true,
++            ]);
++            $this->write_compose_service_environment_file_to_configuration_dir($fileName, $envsBase64);
++        }
++    }
++
++    /**
++     * Compose reads the env files next to the Compose file in the configuration directory, so each file goes there
++     * too, as the .env file does. With a build server, the configuration directory is on the main server.
++     */
++    private function write_compose_service_environment_file_to_configuration_dir(string $fileName, string $envsBase64): void
++    {
++        $path = "{$this->configuration_dir}/{$fileName}";
++        if ($this->use_build_server) {
++            $this->server = $this->mainServer;
++        }
++        $this->execute_remote_command(
++            [
++                "mkdir -p {$this->configuration_dir} && rm -f {$path}",
++                'hidden' => true,
++            ],
++            [
++                "echo '{$envsBase64}' | base64 -d | tee {$path} > /dev/null",
++                'skip_command_log' => true,
++            ]
++        );
++        if ($this->use_build_server) {
++            $this->server = $this->build_server;
++        }
++    }
++
+     /**
+      * Parses the Compose file for this deployment and writes the volume warnings of the parser
+      * (for example an external volume that the resource does not use yet) to the deployment log.
+@@ -2292,6 +2441,7 @@ private function save_runtime_environment_variables()
+ 
+         // Generate runtime environment variables locally
+         $environment_variables = $this->generate_runtime_environment_variables();
++        $this->save_compose_service_environment_files($environment_variables);
+ 
+         // Each .env write first removes the file: with "Preserve repository", `docker cp` can copy a symlink
+         // from the repository to this name. Coolify writes a regular file instead of the link target.
+diff --git a/app/Livewire/Project/Shared/EnvironmentVariable/All.php b/app/Livewire/Project/Shared/EnvironmentVariable/All.php
+index f465516..6b51bd0 100644
+--- a/app/Livewire/Project/Shared/EnvironmentVariable/All.php
++++ b/app/Livewire/Project/Shared/EnvironmentVariable/All.php
+@@ -1150,10 +1150,12 @@ public function submit($data = null)
+             $this->ensureEnvironmentVariablesLoaded();
+             if ($data === null) {
+                 $variables = $this->normalizeEnvironmentVariables(parseEnvDevView($this->variables, EnvironmentVariable::DEV_VIEW_FLAG_DEFAULTS));
++                $this->validateDevViewContainers($variables);
+                 $previewVariables = [];
+                 if ($this->showPreview) {
+                     try {
+                         $previewVariables = $this->normalizeEnvironmentVariables(parseEnvDevView($this->variablesPreview, EnvironmentVariable::DEV_VIEW_FLAG_DEFAULTS));
++                        $this->validateDevViewContainers($previewVariables);
+                     } catch (\InvalidArgumentException $e) {
+                         throw new \InvalidArgumentException('Preview deployments: '.$e->getMessage(), previous: $e);
+                     }
+@@ -1333,6 +1335,34 @@ private function deleteRemovedVariables($isPreview, $variables)
+         return $variablesToDelete->count();
+     }
+ 
++    /**
++     * Every containers= name of the developer view must be a service of the Compose file. Nothing is saved otherwise.
++     *
++     * @param  array<string, array{value: string, comment: ?string, settings: array<string, mixed>}>  $variables
++     *
++     * @throws \InvalidArgumentException
++     */
++    private function validateDevViewContainers(array $variables): void
++    {
++        $available = composeServiceNamesForEnvironmentScope($this->resource);
++        foreach ($variables as $key => $data) {
++            $containers = $data['settings']['compose_services'] ?? null;
++            if (! is_array($containers)) {
++                continue;
++            }
++
++            if ($available === []) {
++                throw new \InvalidArgumentException("{$key}: containers= needs a Docker Compose resource with a loaded Compose file.");
++            }
++
++            foreach ($containers as $container) {
++                if (! in_array($container, $available, true)) {
++                    throw new \InvalidArgumentException("{$key}: unknown container \"{$container}\". Containers in the Compose file: ".implode(', ', $available).'.');
++                }
++            }
++        }
++    }
++
+     private function normalizeEnvironmentVariables(array $variables): array
+     {
+         $normalizedVariables = [];
+diff --git a/app/Livewire/Project/Shared/EnvironmentVariable/Show.php b/app/Livewire/Project/Shared/EnvironmentVariable/Show.php
+index e1df4c4..4255956 100644
+--- a/app/Livewire/Project/Shared/EnvironmentVariable/Show.php
++++ b/app/Livewire/Project/Shared/EnvironmentVariable/Show.php
+@@ -92,6 +92,12 @@ protected function secretManagerResource(): ?Model
+ 
+     public bool $is_redis_credential = false;
+ 
++    /** The variable goes to every service of a Compose resource (no scope). */
++    public bool $allContainers = true;
++
++    /** The Compose services that get the variable, when not all of them do. @var array<int, string> */
++    public array $compose_services = [];
++
+     public bool $isValueHidden = false;
+ 
+     /**
+@@ -255,6 +261,7 @@ private function syncData(bool $toModel = false): void
+                 $this->env->is_runtime = $this->is_runtime;
+                 $this->env->is_buildtime = $this->is_buildtime;
+                 $this->env->is_shared = $this->is_shared;
++                $this->env->compose_services = $this->allContainers ? null : array_values(array_map('strval', $this->compose_services));
+             }
+             $this->env->key = $this->key;
+             // The form never holds a locked value, so keep the stored one and keep the lock.
+@@ -283,6 +290,8 @@ private function syncData(bool $toModel = false): void
+             $this->is_required = (bool) ($this->env->is_required ?? false);
+             // Use the stored column, not the value-based accessor (that decrypts).
+             $this->is_shared = (bool) ($this->env->getAttributes()['is_shared'] ?? false);
++            $this->allContainers = ! is_array($this->env->compose_services);
++            $this->compose_services = $this->env->compose_services ?? [];
+             $this->isValueHidden = $this->valuesHiddenForUser();
+ 
+             if ($this->valuesLoaded) {
+@@ -414,6 +423,7 @@ public function submit()
+                 return;
+             }
+ 
++            $this->validateComposeServices();
+             $this->serialize();
+             $this->syncData(true);
+             $this->syncData(false);
+@@ -436,6 +446,53 @@ public function submit()
+         }
+     }
+ 
++    /**
++     * The service names of the stored Compose file, in file order. Empty for other resources.
++     *
++     * @return list<string>
++     */
++    #[Computed]
++    public function composeServiceNames(): array
++    {
++        return $this->isSharedVariable ? [] : composeServiceNamesForEnvironmentScope($this->env->resourceable);
++    }
++
++    #[Computed]
++    public function isComposeResource(): bool
++    {
++        if ($this->isSharedVariable) {
++            return false;
++        }
++
++        $resource = $this->env->resourceable;
++
++        return $resource instanceof Service || ($resource instanceof Application && $resource->build_pack === 'dockercompose');
++    }
++
++    /**
++     * Every container is allowed, or the selected containers are in the Compose file, or were saved before and are kept.
++     *
++     * @throws ValidationException
++     */
++    private function validateComposeServices(): void
++    {
++        if (! $this->isComposeResource || $this->allContainers) {
++            return;
++        }
++
++        $selected = array_values(array_map('strval', $this->compose_services));
++        if ($selected === []) {
++            throw ValidationException::withMessages(['compose_services' => 'Select at least one container, or select All containers.']);
++        }
++
++        $saved = $this->env->compose_services ?? [];
++        foreach ($selected as $index => $name) {
++            if (! in_array($name, $this->composeServiceNames, true) && ! in_array($name, $saved, true)) {
++                throw ValidationException::withMessages(["compose_services.{$index}" => "The container \"{$name}\" is not in the Compose file."]);
++            }
++        }
++    }
++
+     /** @return array{services: list<string>, default: ?string, operator: ?string, required: bool}|null */
+     private function serverComposeInfo(): ?array
+     {
+diff --git a/app/Models/EnvironmentVariable.php b/app/Models/EnvironmentVariable.php
+index bd6a238..3c5c7f1 100644
+--- a/app/Models/EnvironmentVariable.php
++++ b/app/Models/EnvironmentVariable.php
+@@ -17,6 +17,7 @@
+ use Illuminate\Support\Facades\Gate;
+ use Illuminate\Support\Facades\Log;
+ use Illuminate\Validation\ValidationException;
++use Illuminate\Validation\Validator;
+ use OpenApi\Attributes as OA;
+ use PDOException;
+ 
+@@ -110,6 +111,9 @@ class EnvironmentVariable extends BaseModel
+         // Metadata
+         'version',
+         'order',
++
++        // Compose services that get the variable; null means all of them
++        'compose_services',
+     ];
+ 
+     protected $casts = [
+@@ -126,6 +130,7 @@ class EnvironmentVariable extends BaseModel
+         'version' => 'string',
+         'resourceable_type' => 'string',
+         'resourceable_id' => 'integer',
++        'compose_services' => 'array',
+     ];
+ 
+     protected $appends = ['real_value', 'is_shared', 'is_really_required', 'is_buildpack_control', 'is_coolify'];
+@@ -181,6 +186,7 @@ protected static function booted()
+                             'is_required' => $environment_variable->is_required ?? false,
+                             'is_shown_once' => $environment_variable->is_shown_once ?? false,
+                             'comment' => $environment_variable->comment,
++                            'compose_services' => $environment_variable->compose_services,
+                             'resourceable_type' => Application::class,
+                             'resourceable_id' => $environment_variable->resourceable_id,
+                             'is_preview' => true,
+@@ -192,6 +198,7 @@ protected static function booted()
+         });
+ 
+         static::saving(function (ModelsEnvironmentVariable $environmentVariable) {
++            $environmentVariable->compose_services = self::normalizedComposeServices($environmentVariable->compose_services);
+             // A lock is permanent: no UI, API, or MCP path can unlock a variable and show its value again.
+             if ($environmentVariable->exists && $environmentVariable->getOriginal('is_shown_once')) {
+                 $environmentVariable->is_shown_once = true;
+@@ -208,6 +215,60 @@ protected static function booted()
+         });
+     }
+ 
++    /**
++     * The Compose services that get the variable, without blank and duplicate names, re-indexed.
++     * Null when no name is left, which means every service.
++     *
++     * @param  array<array-key, mixed>|null  $composeServices
++     * @return list<string>|null
++     */
++    public static function normalizedComposeServices(?array $composeServices): ?array
++    {
++        $names = collect($composeServices ?? [])
++            ->filter(fn (mixed $name): bool => is_string($name) && trim($name) !== '')
++            ->map(fn (string $name): string => trim($name))
++            ->unique()
++            ->values()
++            ->all();
++
++        return $names === [] ? null : $names;
++    }
++
++    /**
++     * The message for a list of Compose services that a variable is limited to, or null when the list is valid.
++     * Null and an empty list mean every service.
++     */
++    public static function composeServicesError(mixed $composeServices, mixed $resource): ?string
++    {
++        $names = self::normalizedComposeServices(is_array($composeServices) ? $composeServices : null) ?? [];
++        if ($names === []) {
++            return null;
++        }
++
++        $available = composeServiceNamesForEnvironmentScope($resource);
++        if ($available === []) {
++            return 'Only Docker Compose resources with a loaded Compose file can limit a variable to services. For a new Compose application, deploy it once or reload its Compose file first.';
++        }
++
++        $unknown = array_values(array_diff($names, $available));
++        if ($unknown === []) {
++            return null;
++        }
++
++        return 'Unknown Compose services: '.implode(', ', $unknown).'. Available services: '.implode(', ', $available).'.';
++    }
++
++    /**
++     * Adds the compose_services error to a validator of an API request that sets the scope.
++     */
++    public static function addComposeServicesErrors(Validator $validator, mixed $composeServices, mixed $resource): void
++    {
++        $error = self::composeServicesError($composeServices, $resource);
++        if ($error !== null) {
++            $validator->errors()->add('compose_services', $error);
++        }
++    }
++
+     public function isGeneratedMagicVariable(): bool
+     {
+         return str_starts_with($this->key, 'SERVICE_')
+diff --git a/app/Services/ServerTransfer/ServerTransferExporter.php b/app/Services/ServerTransfer/ServerTransferExporter.php
+index ce81bbb..cce1d2b 100644
+--- a/app/Services/ServerTransfer/ServerTransferExporter.php
++++ b/app/Services/ServerTransfer/ServerTransferExporter.php
+@@ -1299,6 +1299,7 @@ private function exportEnvVars(iterable $variables): array
+                 'is_required' => (bool) ($variable->is_required ?? false),
+                 'uses_legacy_escaping' => (bool) $variable->uses_legacy_escaping,
+                 'preserve_compose_null' => (bool) $variable->preserve_compose_null,
++                'compose_services' => $variable->compose_services,
+                 'comment' => $variable->comment,
+                 'order' => $variable->order,
+                 // The Coolify version that created the variable.
+diff --git a/app/Services/ServerTransfer/ServerTransferImporter.php b/app/Services/ServerTransfer/ServerTransferImporter.php
+index 330988c..c931f91 100644
+--- a/app/Services/ServerTransfer/ServerTransferImporter.php
++++ b/app/Services/ServerTransfer/ServerTransferImporter.php
+@@ -1579,6 +1579,8 @@ private function importEnvVars(array $variables, object $resource, bool $isPrevi
+                     // Exports from older versions have no flag; their values use the old escaping.
+                     'uses_legacy_escaping' => (bool) data_get($variable, 'uses_legacy_escaping', true),
+                     'preserve_compose_null' => (bool) data_get($variable, 'preserve_compose_null', false),
++                    // Bundles from older versions have no scope: the variable goes to every service.
++                    'compose_services' => data_get($variable, 'compose_services'),
+                     'comment' => data_get($variable, 'comment'),
+                     'order' => data_get($variable, 'order'),
+                     'resourceable_type' => $resource->getMorphClass(),
+diff --git a/bootstrap/helpers/services.php b/bootstrap/helpers/services.php
+index 1d37425..bc92754 100644
+--- a/bootstrap/helpers/services.php
++++ b/bootstrap/helpers/services.php
+@@ -28,6 +28,7 @@ function service_logo_urls(mixed $logo): array
+ use App\Actions\Shared\CloneVolumeDataWithSourceStopped;
+ use App\Jobs\VolumeCloneJob;
+ use App\Models\Application;
++use App\Models\EnvironmentVariable;
+ use App\Models\GithubApp;
+ use App\Models\GitlabApp;
+ use App\Models\LocalFileVolume;
+@@ -38,6 +39,7 @@ function service_logo_urls(mixed $logo): array
+ use App\Models\SwarmDocker;
+ use App\Services\Dns\ResourceDnsRecords;
+ use Illuminate\Database\Eloquent\Model;
++use Illuminate\Support\Collection;
+ use Illuminate\Support\Facades\Log;
+ use Illuminate\Support\Stringable;
+ use Spatie\Url\Url;
+@@ -797,3 +799,70 @@ function clone_service(Service $source, StandaloneDocker|SwarmDocker $destinatio
+ 
+     return $newService;
+ }
++
++/**
++ * The env file of one Compose service: its name with each character outside [A-Za-z0-9._-] replaced by "_".
++ */
++function composeServiceEnvironmentFile(string $serviceName): string
++{
++    return '.coolify.'.preg_replace('/[^A-Za-z0-9._-]/u', '_', $serviceName).'.env';
++}
++
++/**
++ * The service names of the stored Compose file (docker_compose_raw), in file order, for a Service or a Compose
++ * application. Empty for other resources, and when the file is missing or cannot be parsed.
++ *
++ * @return list<string>
++ */
++function composeServiceNamesForEnvironmentScope(mixed $resource): array
++{
++    $isComposeResource = $resource instanceof Service
++        || ($resource instanceof Application && $resource->build_pack === 'dockercompose');
++    if (! $isComposeResource || blank($resource->docker_compose_raw)) {
++        return [];
++    }
++
++    try {
++        $services = data_get(parseDockerComposeYaml((string) $resource->docker_compose_raw), 'services', []);
++    } catch (Throwable) {
++        return [];
++    }
++
++    return is_array($services) ? array_values(array_map('strval', array_keys($services))) : [];
++}
++
++/**
++ * The Compose services that each scoped variable goes to: [key => list of service names]. Variables without a
++ * scope (compose_services is null) are left out.
++ *
++ * @param  iterable<int, EnvironmentVariable>  $environmentVariables
++ * @return array<string, list<string>>
++ */
++function composeEnvironmentVariableScopes(iterable $environmentVariables): array
++{
++    $scopes = [];
++    foreach ($environmentVariables as $environmentVariable) {
++        if ($environmentVariable->compose_services !== null) {
++            $scopes[$environmentVariable->key] = array_values($environmentVariable->compose_services);
++        }
++    }
++
++    return $scopes;
++}
++
++/**
++ * The KEY=VALUE lines that a Compose service gets: the lines whose key has no scope, or a scope with this service.
++ *
++ * @param  array<string, list<string>>  $scopes
++ * @return Collection<int, string>
++ */
++function composeEnvironmentLinesForService(Collection $lines, array $scopes, string $serviceName): Collection
++{
++    return $lines
++        ->filter(function (string $line) use ($scopes, $serviceName): bool {
++            $key = explode('=', $line, 2)[0];
++
++            return ! array_key_exists($key, $scopes) || in_array($serviceName, $scopes[$key], true);
++        })
++        ->values();
++}
+diff --git a/bootstrap/helpers/shared.php b/bootstrap/helpers/shared.php
+index 04ec1dc..8c3571e 100644
+--- a/bootstrap/helpers/shared.php
++++ b/bootstrap/helpers/shared.php
+@@ -1342,6 +1342,10 @@ function formatEnvVariableForDevView(EnvironmentVariable|SharedEnvironmentVariab
+             $flags[] = $default ? "{$flag}=false" : $flag;
+         }
+     }
++    // Only Compose resources scope a variable, so containers= appears only for them.
++    if (is_array($variable->compose_services ?? null)) {
++        $flags[] = 'containers='.implode(',', $variable->compose_services);
++    }
+     $line = "{$variable->key}={$value}";
+ 
+     return $flags === [] ? $line : '# coolify: '.implode(' ', $flags)."\n".$line;
+@@ -1381,9 +1385,19 @@ function parseEnvDevView(?string $contents, array $flagDefaults): array
+                 throw new InvalidArgumentException("Line {$directiveLine}: the \"# coolify:\" line has no flags.");
+             }
+ 
+-            $directive = [];
++            // A directive without containers= clears the Compose scope of the variable.
++            $directive = ['compose_services' => null];
+             foreach ($flags as $flag) {
+                 [$name, $value] = array_pad(explode('=', $flag, 2), 2, 'true');
++                if ($name === 'containers') {
++                    $containers = array_values(array_unique(array_filter(array_map('trim', explode(',', $value)), fn (string $container): bool => $container !== '')));
++                    if ($value === 'true' || $containers === []) {
++                        throw new InvalidArgumentException("Line {$directiveLine}: containers= needs one or more container names, separated by commas.");
++                    }
++                    $directive['compose_services'] = $containers;
++
++                    continue;
++                }
+                 if (! array_key_exists($name, $flagDefaults)) {
+                     throw new InvalidArgumentException("Line {$directiveLine}: unknown flag \"{$name}\". Allowed flags: ".implode(', ', array_keys($flagDefaults)).'.');
+                 }
+diff --git a/database/migrations/2026_12_07_033651_add_compose_services_to_environment_variables_table.php b/database/migrations/2026_12_07_033651_add_compose_services_to_environment_variables_table.php
+new file mode 100644
+index 0000000..7f58bd7
+--- /dev/null
++++ b/database/migrations/2026_12_07_033651_add_compose_services_to_environment_variables_table.php
+@@ -0,0 +1,23 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::table('environment_variables', function (Blueprint $table) {
++            // Null: the variable goes to every service of a Docker Compose resource.
++            $table->json('compose_services')->nullable();
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::table('environment_variables', function (Blueprint $table) {
++            $table->dropColumn('compose_services');
++        });
++    }
++};
+diff --git a/docs/server-transfer-full-coverage.md b/docs/server-transfer-full-coverage.md
+index 37a86bb..2e65b25 100644
+--- a/docs/server-transfer-full-coverage.md
++++ b/docs/server-transfer-full-coverage.md
+@@ -92,7 +92,7 @@ ## 6. Applications (one per build pack and source)
+ | ✅ | Dockerfile app | |
+ | ➕ | Nixpacks app, public GitHub repo | Expected: checklist step for manual webhooks |
+ | ✅ | Static app (`is_static`, `is_spa`) | |
+-| ➕ | Docker Compose app | raw compose on, one variable with an empty value (`preserve_compose_null`) |
++| ➕ | Docker Compose app | raw compose on, one variable with an empty value (`preserve_compose_null`), one variable limited to one container (`compose_services`) |
+ | ➕ | Docker Compose app with a security update | an image override from the Security page (`docker_compose_image_overrides`); the target deploys the new image |
+ | ➕ | App with GitHub App source, app with GitLab App source, app with deploy key | |
+ | ➕ | Saved SSH host keys | app with a deploy key on a self-hosted Git host, deployed once, so Source → SSH host keys has a line. Expected: the same line on the target |
+diff --git a/resources/views/components/forms/checkbox.blade.php b/resources/views/components/forms/checkbox.blade.php
+index 863eed8..862d2e5 100644
+--- a/resources/views/components/forms/checkbox.blade.php
++++ b/resources/views/components/forms/checkbox.blade.php
+@@ -41,7 +41,7 @@ class="flex min-w-0 grow items-center gap-1.5 break-words text-[12px] text-neutr
+             @else
+                 @if ($domValue)
+                     <input type="checkbox" @disabled($disabled) {{ $attributes->class([$defaultClass]) }}
+-                        value={{ $domValue }} id="{{ $htmlId }}" @if ($checked) checked @endif />
++                        value="{{ $domValue }}" id="{{ $htmlId }}" @if ($checked) checked @endif />
+                 @else
+                     <input type="checkbox" @disabled($disabled) {{ $attributes->class([$defaultClass]) }}
+                         @if ($live) wire:model.live={{ $value ?? $modelBinding }} @else wire:model={{ $value ?? $modelBinding }} @endif
+diff --git a/resources/views/livewire/project/shared/environment-variable/show.blade.php b/resources/views/livewire/project/shared/environment-variable/show.blade.php
+index 6604f0b..40d53b6 100644
+--- a/resources/views/livewire/project/shared/environment-variable/show.blade.php
++++ b/resources/views/livewire/project/shared/environment-variable/show.blade.php
+@@ -53,6 +53,9 @@ class="env-key-label min-w-0 truncate text-left font-mono text-[13px] text-black
+                 <span class="table-badge shrink-0"
+                     title="Used by Compose services: {{ implode(', ', $composeInfo['services']) }}">Used by Compose</span>
+             @endif
++            @if (! $isSharedVariable && filled($env->compose_services))
++                <span class="table-badge shrink-0" title="Only these containers get this variable: {{ implode(', ', $env->compose_services) }}">{{ implode(', ', $env->compose_services) }}</span>
++            @endif
+         </div>
+         @if (! $isSharedVariable)
+             @if ($isMagicVariable)
+@@ -131,6 +134,38 @@ class="env-key-label min-w-0 truncate text-left font-mono text-[13px] text-black
+                             :disabled="!$canUpdate" />
+                     </div>
+ 
++                    @if ($this->isComposeResource)
++                        <div class="flex flex-col gap-2">
++                            <span class="text-[12px] text-neutral-600 dark:text-fg-dim">Containers</span>
++                            <x-forms.checkbox id="allContainers" label="All containers" :live="true" :disabled="! $canUpdate" />
++                            @if (! $allContainers)
++                                @foreach ($this->composeServiceNames as $composeServiceName)
++                                    <x-forms.checkbox id="compose_service_{{ $loop->index }}" :label="e($composeServiceName)" :domValue="$composeServiceName" wire:model="compose_services" :disabled="! $canUpdate" />
++                                @endforeach
++                                @php
++                                    $missingComposeServices = array_values(array_diff($compose_services, $this->composeServiceNames));
++                                @endphp
++                                @if ($missingComposeServices !== [])
++                                    <x-callout type="warning" title="Containers">
++                                        @if (count($missingComposeServices) === count($compose_services))
++                                            No container gets this variable: {{ implode(', ', $missingComposeServices) }} is not in the Compose file.
++                                        @else
++                                            Not used by: {{ implode(', ', $missingComposeServices) }} (not in the Compose file).
++                                        @endif
++                                    </x-callout>
++                                @endif
++                            @endif
++                            @error('compose_services')
++                                <span class="text-[12px] text-red-500">{{ $message }}</span>
++                            @enderror
++                            @foreach ($errors->get('compose_services.*') as $messages)
++                                @foreach ($messages as $message)
++                                    <span class="text-[12px] text-red-500">{{ $message }}</span>
++                                @endforeach
++                            @endforeach
++                        </div>
++                    @endif
++
+                     <div>
+                         @if ($isValueHidden)
+                             <div class="w-full">
+diff --git a/tests/Feature/Api/EnvironmentVariableComposeServicesApiTest.php b/tests/Feature/Api/EnvironmentVariableComposeServicesApiTest.php
+new file mode 100644
+index 0000000..f0d6cd8
+--- /dev/null
++++ b/tests/Feature/Api/EnvironmentVariableComposeServicesApiTest.php
+@@ -0,0 +1,168 @@
++<?php
++
++use App\Models\Application;
++use App\Models\Environment;
++use App\Models\EnvironmentVariable;
++use App\Models\InstanceSettings;
++use App\Models\Project;
++use App\Models\Server;
++use App\Models\Service;
++use App\Models\StandaloneDocker;
++use App\Models\Team;
++use App\Models\User;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Tests\TestCase;
++
++uses(RefreshDatabase::class);
++
++const COMPOSE_SERVICES_RAW = "services:\n  web:\n    image: app\n  worker:\n    image: app\n";
++
++beforeEach(function () {
++    InstanceSettings::unguarded(fn () => InstanceSettings::firstOrCreate(['id' => 0], ['is_api_enabled' => true]));
++
++    $this->team = Team::factory()->create();
++    $this->user = User::factory()->create();
++    $this->team->members()->attach($this->user->id, ['role' => 'owner']);
++    session(['currentTeam' => $this->team]);
++    $this->bearerToken = $this->user->createToken('test-token', ['*'])->plainTextToken;
++
++    $server = Server::factory()->create(['team_id' => $this->team->id]);
++    $this->destination = StandaloneDocker::where('server_id', $server->id)->first();
++    $project = Project::factory()->create(['team_id' => $this->team->id]);
++    $this->environment = Environment::factory()->create(['project_id' => $project->id]);
++
++    $this->compose = Application::factory()->create([
++        'environment_id' => $this->environment->id,
++        'build_pack' => 'dockercompose',
++        'docker_compose_raw' => COMPOSE_SERVICES_RAW,
++    ]);
++    $this->plain = Application::factory()->create([
++        'environment_id' => $this->environment->id,
++        'build_pack' => 'nixpacks',
++    ]);
++    $this->service = Service::factory()->create([
++        'server_id' => $server->id,
++        'destination_id' => $this->destination->id,
++        'destination_type' => $this->destination->getMorphClass(),
++        'environment_id' => $this->environment->id,
++        'docker_compose_raw' => COMPOSE_SERVICES_RAW,
++    ]);
++});
++
++function composeServicesApiRequest(TestCase $test, string $method, string $path, string $token, array $body = [])
++{
++    return $test->withHeaders([
++        'Authorization' => 'Bearer '.$token,
++        'Content-Type' => 'application/json',
++    ])->json($method, $path, $body);
++}
++
++it('creates a variable limited to the services of a Compose application', function () {
++    $response = composeServicesApiRequest($this, 'POST', "/api/v1/applications/{$this->compose->uuid}/envs", $this->bearerToken, [
++        'key' => 'WORKER_TOKEN',
++        'value' => 'secret',
++        'compose_services' => ['worker'],
++    ]);
++
++    $response->assertStatus(201);
++    expect($this->compose->environment_variables()->where('key', 'WORKER_TOKEN')->sole()->compose_services)->toBe(['worker']);
++});
++
++it('creates a variable limited to services of a Service and returns the scope', function () {
++    $response = composeServicesApiRequest($this, 'POST', "/api/v1/services/{$this->service->uuid}/envs", $this->bearerToken, [
++        'key' => 'WORKER_TOKEN',
++        'value' => 'secret',
++        'compose_services' => ['web', 'worker'],
++    ]);
++
++    $response->assertStatus(201);
++    expect($this->service->environment_variables()->where('key', 'WORKER_TOKEN')->sole()->compose_services)->toBe(['web', 'worker']);
++});
++
++it('rejects a service that is not in the Compose file and saves nothing', function () {
++    $response = composeServicesApiRequest($this, 'POST', "/api/v1/applications/{$this->compose->uuid}/envs", $this->bearerToken, [
++        'key' => 'DB_PASSWORD',
++        'value' => 'secret',
++        'compose_services' => ['db'],
++    ]);
++
++    $response->assertStatus(422)
++        ->assertJsonPath('errors.compose_services.0', 'Unknown Compose services: db. Available services: web, worker.');
++    expect($this->compose->environment_variables()->where('key', 'DB_PASSWORD')->exists())->toBeFalse();
++});
++
++it('rejects a scope on an application that is not a Compose resource', function () {
++    $response = composeServicesApiRequest($this, 'POST', "/api/v1/applications/{$this->plain->uuid}/envs", $this->bearerToken, [
++        'key' => 'WORKER_TOKEN',
++        'value' => 'secret',
++        'compose_services' => ['worker'],
++    ]);
++
++    $response->assertStatus(422)
++        ->assertJsonPath('errors.compose_services.0', 'Only Docker Compose resources with a loaded Compose file can limit a variable to services. For a new Compose application, deploy it once or reload its Compose file first.');
++});
++
++it('keeps the scope when a PATCH does not send it, and clears it when the PATCH sends null', function () {
++    EnvironmentVariable::create([
++        'key' => 'WORKER_TOKEN',
++        'value' => 'old',
++        'compose_services' => ['worker'],
++        'resourceable_type' => Application::class,
++        'resourceable_id' => $this->compose->id,
++    ]);
++    $path = "/api/v1/applications/{$this->compose->uuid}/envs";
++
++    composeServicesApiRequest($this, 'PATCH', $path, $this->bearerToken, ['key' => 'WORKER_TOKEN', 'value' => 'new'])->assertStatus(201);
++    expect($this->compose->environment_variables()->where('key', 'WORKER_TOKEN')->sole()->compose_services)->toBe(['worker']);
++
++    composeServicesApiRequest($this, 'PATCH', $path, $this->bearerToken, ['key' => 'WORKER_TOKEN', 'compose_services' => null])
++        ->assertStatus(201)
++        ->assertJsonPath('compose_services', null);
++    expect($this->compose->environment_variables()->where('key', 'WORKER_TOKEN')->sole()->compose_services)->toBeNull();
++});
++
++it('changes the scope of a variable of a Service with PATCH, and rejects an unknown service without a change', function () {
++    EnvironmentVariable::create([
++        'key' => 'WORKER_TOKEN',
++        'value' => 'old',
++        'compose_services' => ['worker'],
++        'resourceable_type' => Service::class,
++        'resourceable_id' => $this->service->id,
++    ]);
++    $path = "/api/v1/services/{$this->service->uuid}/envs";
++
++    composeServicesApiRequest($this, 'PATCH', $path, $this->bearerToken, ['key' => 'WORKER_TOKEN', 'compose_services' => ['web']])
++        ->assertStatus(201)
++        ->assertJsonPath('compose_services', ['web']);
++
++    composeServicesApiRequest($this, 'PATCH', $path, $this->bearerToken, ['key' => 'WORKER_TOKEN', 'compose_services' => ['db']])
++        ->assertStatus(422)
++        ->assertJsonPath('errors.compose_services.0', 'Unknown Compose services: db. Available services: web, worker.');
++    expect($this->service->environment_variables()->where('key', 'WORKER_TOKEN')->sole()->compose_services)->toBe(['web']);
++});
++
++it('rejects a bulk request with one unknown service and changes no variable', function () {
++    $response = composeServicesApiRequest($this, 'PATCH', "/api/v1/applications/{$this->compose->uuid}/envs/bulk", $this->bearerToken, [
++        'data' => [
++            ['key' => 'WORKER_TOKEN', 'value' => 'a', 'compose_services' => ['worker']],
++            ['key' => 'DB_PASSWORD', 'value' => 'b', 'compose_services' => ['db']],
++        ],
++    ]);
++
++    $response->assertStatus(422)
++        ->assertJsonPath('errors.compose_services.0', 'Unknown Compose services: db. Available services: web, worker.');
++    expect($this->compose->environment_variables()->count())->toBe(0);
++});
++
++it('saves the scopes of a bulk request of Compose services', function () {
++    $response = composeServicesApiRequest($this, 'PATCH', "/api/v1/services/{$this->service->uuid}/envs/bulk", $this->bearerToken, [
++        'data' => [
++            ['key' => 'WORKER_TOKEN', 'value' => 'a', 'compose_services' => ['worker']],
++            ['key' => 'APP_KEY', 'value' => 'b'],
++        ],
++    ]);
++
++    $response->assertStatus(201);
++    expect($this->service->environment_variables()->where('key', 'WORKER_TOKEN')->sole()->compose_services)->toBe(['worker'])
++        ->and($this->service->environment_variables()->where('key', 'APP_KEY')->sole()->compose_services)->toBeNull();
++});
+diff --git a/tests/Feature/EnvironmentVariableComposeDevViewTest.php b/tests/Feature/EnvironmentVariableComposeDevViewTest.php
+new file mode 100644
+index 0000000..22aca9b
+--- /dev/null
++++ b/tests/Feature/EnvironmentVariableComposeDevViewTest.php
+@@ -0,0 +1,52 @@
++<?php
++
++use App\Livewire\Project\Shared\EnvironmentVariable\All;
++use App\Models\Application;
++use App\Models\Environment;
++use App\Models\InstanceSettings;
++use App\Models\Project;
++use App\Models\Team;
++use App\Models\User;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Livewire\Livewire;
++
++uses(RefreshDatabase::class);
++
++beforeEach(function () {
++    InstanceSettings::forceCreate(['id' => 0]);
++    $this->user = User::factory()->create();
++    $this->team = Team::factory()->create();
++    $this->team->members()->attach($this->user, ['role' => 'owner']);
++    $project = Project::factory()->create(['team_id' => $this->team->id]);
++    $environment = Environment::factory()->create(['project_id' => $project->id]);
++    $this->compose = Application::factory()->create([
++        'environment_id' => $environment->id,
++        'build_pack' => 'dockercompose',
++        'docker_compose_raw' => "services:\n  app:\n    image: app\n  db:\n    image: postgres\n",
++    ]);
++
++    $this->actingAs($this->user);
++    session(['currentTeam' => $this->team]);
++});
++
++it('saves the containers of a developer view line', function () {
++    Livewire::test(All::class, ['resource' => $this->compose])
++        ->call('loadEnvironmentVariables')
++        ->call('switch')
++        ->set('variables', "# coolify: containers=db,app\nDB_PASSWORD=secret")
++        ->call('submit')
++        ->assertNotDispatched('error');
++
++    expect($this->compose->environment_variables()->where('key', 'DB_PASSWORD')->sole()->compose_services)->toBe(['db', 'app']);
++});
++
++it('refuses a container that is not in the Compose file and saves nothing', function () {
++    Livewire::test(All::class, ['resource' => $this->compose])
++        ->call('loadEnvironmentVariables')
++        ->call('switch')
++        ->set('variables', "# coolify: containers=worker\nAPI_KEY=secret")
++        ->call('submit')
++        ->assertDispatched('error', 'API_KEY: unknown container "worker". Containers in the Compose file: app, db.');
++
++    expect($this->compose->environment_variables()->where('key', 'API_KEY')->exists())->toBeFalse();
++});
+diff --git a/tests/Feature/EnvironmentVariableComposeServicesComponentTest.php b/tests/Feature/EnvironmentVariableComposeServicesComponentTest.php
+new file mode 100644
+index 0000000..1679453
+--- /dev/null
++++ b/tests/Feature/EnvironmentVariableComposeServicesComponentTest.php
+@@ -0,0 +1,131 @@
++<?php
++
++use App\Livewire\Project\Shared\EnvironmentVariable\Show;
++use App\Models\Application;
++use App\Models\Environment;
++use App\Models\EnvironmentVariable;
++use App\Models\InstanceSettings;
++use App\Models\Project;
++use App\Models\Team;
++use App\Models\User;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Livewire\Livewire;
++
++uses(RefreshDatabase::class);
++
++beforeEach(function () {
++    InstanceSettings::forceCreate(['id' => 0]);
++    $this->user = User::factory()->create();
++    $team = Team::factory()->create();
++    $team->members()->attach($this->user, ['role' => 'owner']);
++    $project = Project::factory()->create(['team_id' => $team->id]);
++    $environment = Environment::factory()->create(['project_id' => $project->id]);
++    $this->compose = Application::factory()->create([
++        'environment_id' => $environment->id,
++        'build_pack' => 'dockercompose',
++        'docker_compose_raw' => "services:\n  web:\n    image: app\n  worker:\n    image: app\n",
++    ]);
++    $this->plain = Application::factory()->create(['environment_id' => $environment->id, 'build_pack' => 'nixpacks']);
++    $this->actingAs($this->user);
++});
++
++function composeScopedEnv(Application $application, string $key, ?array $composeServices): EnvironmentVariable
++{
++    return EnvironmentVariable::create([
++        'key' => $key,
++        'value' => 'value',
++        'compose_services' => $composeServices,
++        'resourceable_type' => Application::class,
++        'resourceable_id' => $application->id,
++    ]);
++}
++
++it('opens a scoped variable with its containers selected, and an unscoped one with all containers', function () {
++    $scoped = composeScopedEnv($this->compose, 'WORKER_TOKEN', ['worker']);
++    $unscoped = composeScopedEnv($this->compose, 'APP_KEY', null);
++
++    Livewire::test(Show::class, ['env' => $scoped, 'type' => 'application'])
++        ->assertSet('allContainers', false)
++        ->assertSet('compose_services', ['worker']);
++
++    Livewire::test(Show::class, ['env' => $unscoped, 'type' => 'application'])
++        ->assertSet('allContainers', true);
++});
++
++it('saves all containers as no scope', function () {
++    $variable = composeScopedEnv($this->compose, 'WORKER_TOKEN', ['worker']);
++
++    Livewire::test(Show::class, ['env' => $variable, 'type' => 'application'])
++        ->set('allContainers', true)
++        ->call('submit')
++        ->assertHasNoErrors();
++
++    expect($variable->fresh()->compose_services)->toBeNull();
++});
++
++it('saves the selected containers', function () {
++    $variable = composeScopedEnv($this->compose, 'DB_PASSWORD', null);
++
++    Livewire::test(Show::class, ['env' => $variable, 'type' => 'application'])
++        ->set('allContainers', false)
++        ->set('compose_services', ['web', 'worker'])
++        ->call('submit')
++        ->assertHasNoErrors();
++
++    expect($variable->fresh()->compose_services)->toBe(['web', 'worker']);
++});
++
++it('asks for a container when only some containers are chosen and none is selected', function () {
++    $variable = composeScopedEnv($this->compose, 'DB_PASSWORD', null);
++
++    Livewire::test(Show::class, ['env' => $variable, 'type' => 'application'])
++        ->set('allContainers', false)
++        ->set('compose_services', [])
++        ->call('submit')
++        ->assertHasErrors(['compose_services' => 'Select at least one container, or select All containers.']);
++
++    expect($variable->fresh()->compose_services)->toBeNull();
++});
++
++it('refuses a container that is not in the Compose file', function () {
++    $variable = composeScopedEnv($this->compose, 'DB_PASSWORD', null);
++
++    Livewire::test(Show::class, ['env' => $variable, 'type' => 'application'])
++        ->set('allContainers', false)
++        ->set('compose_services', ['web', 'db'])
++        ->call('submit')
++        ->assertHasErrors(['compose_services.1' => 'The container "db" is not in the Compose file.']);
++
++    expect($variable->fresh()->compose_services)->toBeNull();
++});
++
++it('keeps a container that was saved before and is no longer in the Compose file', function () {
++    $variable = composeScopedEnv($this->compose, 'DB_PASSWORD', ['old']);
++
++    Livewire::test(Show::class, ['env' => $variable, 'type' => 'application'])
++        ->set('compose_services', ['old', 'web'])
++        ->call('submit')
++        ->assertHasNoErrors();
++
++    expect($variable->fresh()->compose_services)->toBe(['old', 'web']);
++});
++
++it('shows the scope in the variable row', function () {
++    $variable = composeScopedEnv($this->compose, 'WORKER_TOKEN', ['worker']);
++
++    Livewire::test(Show::class, ['env' => $variable, 'type' => 'application'])
++        ->assertSee('title="Only these containers get this variable: worker">worker</span>', escape: false);
++});
++
++it('shows the container choice only for a Compose resource', function () {
++    $compose = composeScopedEnv($this->compose, 'WORKER_TOKEN', null);
++    $plain = composeScopedEnv($this->plain, 'WORKER_TOKEN', null);
++
++    Livewire::test(Show::class, ['env' => $compose, 'type' => 'application'])
++        ->set('valuesLoaded', true)
++        ->assertSee('All containers');
++
++    Livewire::test(Show::class, ['env' => $plain, 'type' => 'application'])
++        ->set('valuesLoaded', true)
++        ->assertDontSee('All containers');
++});
+diff --git a/tests/Feature/EnvironmentVariableComposeServicesTest.php b/tests/Feature/EnvironmentVariableComposeServicesTest.php
+new file mode 100644
+index 0000000..896727a
+--- /dev/null
++++ b/tests/Feature/EnvironmentVariableComposeServicesTest.php
+@@ -0,0 +1,76 @@
++<?php
++
++use App\Models\Application;
++use App\Models\Environment;
++use App\Models\EnvironmentVariable;
++use App\Models\InstanceSettings;
++use App\Models\Project;
++use App\Models\Team;
++use App\Models\User;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++
++uses(RefreshDatabase::class);
++
++beforeEach(function () {
++    InstanceSettings::forceCreate(['id' => 0]);
++    $team = Team::factory()->create();
++    $project = Project::factory()->create(['team_id' => $team->id]);
++    $this->environment = Environment::factory()->create(['project_id' => $project->id]);
++    $this->application = Application::factory()->create([
++        'environment_id' => $this->environment->id,
++        'build_pack' => 'dockercompose',
++        'docker_compose_raw' => "services:\n  web:\n    image: app\n  db:\n    image: postgres\n",
++    ]);
++    $this->actingAs(User::factory()->create());
++});
++
++function composeServicesVariable(Application $application, string $key, ?array $composeServices): EnvironmentVariable
++{
++    return EnvironmentVariable::create([
++        'key' => $key,
++        'value' => 'value',
++        'compose_services' => $composeServices,
++        'resourceable_type' => Application::class,
++        'resourceable_id' => $application->id,
++    ]);
++}
++
++it('saves the names without blank and repeated entries, re-indexed', function () {
++    $variable = composeServicesVariable($this->application, 'DB_PASSWORD', ['', 'db', ' web ', 'db', ' ']);
++
++    expect($variable->fresh()->compose_services)->toBe(['db', 'web']);
++});
++
++it('saves an empty list as no scope, which means every service', function (?array $composeServices) {
++    $variable = composeServicesVariable($this->application, 'SHARED', $composeServices);
++
++    expect($variable->fresh()->compose_services)->toBeNull();
++})->with([
++    'null' => [null],
++    'empty list' => [[]],
++    'blank names only' => [['', ' ']],
++]);
++
++it('keeps the scope of a variable when it is saved again without changing it', function () {
++    $variable = composeServicesVariable($this->application, 'DB_PASSWORD', ['db']);
++    $variable->fresh()->update(['comment' => 'Used by the database']);
++
++    expect($variable->fresh()->compose_services)->toBe(['db'])
++        ->and($variable->fresh()->comment)->toBe('Used by the database');
++});
++
++it('gives the preview copy of a new application variable the same scope', function () {
++    composeServicesVariable($this->application, 'DB_PASSWORD', ['db']);
++
++    $copy = $this->application->environment_variables_preview()->where('key', 'DB_PASSWORD')->sole();
++
++    expect($copy->compose_services)->toBe(['db']);
++});
++
++it('gives the preview copy no scope for an unscoped variable', function () {
++    composeServicesVariable($this->application, 'APP_KEY', null);
++
++    $copy = $this->application->environment_variables_preview()->where('key', 'APP_KEY')->sole();
++
++    expect($copy->compose_services)->toBeNull();
++});
+diff --git a/tests/Unit/ComposeEnvironmentScopeHelpersTest.php b/tests/Unit/ComposeEnvironmentScopeHelpersTest.php
+new file mode 100644
+index 0000000..d26ea21
+--- /dev/null
++++ b/tests/Unit/ComposeEnvironmentScopeHelpersTest.php
+@@ -0,0 +1,81 @@
++<?php
++
++use App\Models\Application;
++use App\Models\EnvironmentVariable;
++use App\Models\Service;
++use Illuminate\Support\Collection;
++use Tests\TestCase;
++
++uses(TestCase::class);
++
++function composeScopeVariable(string $key, string $value, ?array $composeServices): EnvironmentVariable
++{
++    return (new EnvironmentVariable)->forceFill(['key' => $key, 'value' => $value, 'compose_services' => $composeServices]);
++}
++
++it('names the env file of a service, replacing each character outside the allowed set', function (string $serviceName, string $expected) {
++    expect(composeServiceEnvironmentFile($serviceName))->toBe($expected);
++})->with([
++    'plain' => ['web', '.coolify.web.env'],
++    'dots, dashes and underscores are kept' => ['api.v1-blue_2', '.coolify.api.v1-blue_2.env'],
++    'space and slash' => ['my svc/x', '.coolify.my_svc_x.env'],
++    'one multibyte character is one underscore' => ['é', '.coolify._.env'],
++]);
++
++it('lists the services of a Compose application in file order', function () {
++    $application = (new Application)->forceFill([
++        'build_pack' => 'dockercompose',
++        'docker_compose_raw' => "services:\n  worker:\n    image: a\n  web:\n    image: b\n",
++    ]);
++
++    expect(composeServiceNamesForEnvironmentScope($application))->toBe(['worker', 'web']);
++});
++
++it('lists the services of a Service', function () {
++    $service = (new Service)->forceFill(['docker_compose_raw' => "services:\n  db:\n    image: postgres\n"]);
++
++    expect(composeServiceNamesForEnvironmentScope($service))->toBe(['db']);
++});
++
++it('lists no services for other resources, missing or unparsable Compose files', function (?Closure $makeResource) {
++    expect(composeServiceNamesForEnvironmentScope($makeResource ? $makeResource() : null))->toBe([]);
++})->with([
++    'nixpacks application' => [fn () => (new Application)->forceFill(['build_pack' => 'nixpacks', 'docker_compose_raw' => "services:\n  web:\n    image: a\n"])],
++    'compose application without file' => [fn () => (new Application)->forceFill(['build_pack' => 'dockercompose', 'docker_compose_raw' => ''])],
++    'service without file' => [fn () => (new Service)->forceFill(['docker_compose_raw' => null])],
++    'unparsable file' => [fn () => (new Service)->forceFill(['docker_compose_raw' => "services: [unclosed\n"])],
++    'no resource' => [null],
++]);
++
++it('gives the scope of each variable that has one', function () {
++    $scopes = composeEnvironmentVariableScopes([
++        composeScopeVariable('DB_PASSWORD', 'secret', ['db']),
++        composeScopeVariable('APP_KEY', 'key', null),
++        composeScopeVariable('SHARED', 'x', ['web', 'worker']),
++    ]);
++
++    expect($scopes)->toBe(['DB_PASSWORD' => ['db'], 'SHARED' => ['web', 'worker']]);
++});
++
++it('keeps the unscoped lines and the lines scoped to the service, re-indexed', function () {
++    $lines = collect(['APP_KEY=key', 'DB_PASSWORD=secret', 'SHARED=x', 'EMPTY=']);
++    $scopes = ['DB_PASSWORD' => ['db'], 'SHARED' => ['web', 'worker']];
++
++    expect(composeEnvironmentLinesForService($lines, $scopes, 'db')->all())->toBe(['APP_KEY=key', 'DB_PASSWORD=secret', 'EMPTY='])
++        ->and(composeEnvironmentLinesForService($lines, $scopes, 'web')->all())->toBe(['APP_KEY=key', 'SHARED=x', 'EMPTY='])
++        ->and(composeEnvironmentLinesForService($lines, $scopes, 'worker')->keys()->all())->toBe([0, 1, 2]);
++});
++
++it('returns the lines unchanged without scopes', function () {
++    $lines = new Collection(['A=1', 'B=2']);
++
++    expect(composeEnvironmentLinesForService($lines, [], 'anything')->all())->toBe(['A=1', 'B=2']);
++});
++
++it('keeps a multi-line value together with its key', function () {
++    $lines = collect(["API_KEY=\"-----BEGIN KEY-----\nabc==\n-----END KEY-----\"", 'PLAIN="x"']);
++    $scopes = ['API_KEY' => ['web']];
++
++    expect(composeEnvironmentLinesForService($lines, $scopes, 'worker')->all())->toBe(['PLAIN="x"'])
++        ->and(composeEnvironmentLinesForService($lines, $scopes, 'web')->all())->toBe($lines->all());
++});
+diff --git a/tests/Unit/ComposeServiceEnvironmentScopeJobTest.php b/tests/Unit/ComposeServiceEnvironmentScopeJobTest.php
+new file mode 100644
+index 0000000..8a60cdc
+--- /dev/null
++++ b/tests/Unit/ComposeServiceEnvironmentScopeJobTest.php
+@@ -0,0 +1,145 @@
++<?php
++
++use App\Jobs\ApplicationDeploymentJob;
++use App\Models\Application;
++use App\Models\ApplicationSetting;
++use App\Models\EnvironmentVariable;
++use Illuminate\Support\Collection;
++use Tests\TestCase;
++
++uses(TestCase::class);
++
++/**
++ * A deployment job without its constructor, with only the properties that the scoping reads set.
++ *
++ * @param  array<string, mixed>  $properties
++ */
++function scopedComposeDeploymentJob(array $properties = []): ApplicationDeploymentJob
++{
++    $application = (new Application)->forceFill(['build_pack' => 'dockercompose']);
++    $application->setRelation('settings', new ApplicationSetting(['use_build_secrets' => false]));
++
++    $job = (new ReflectionClass(ApplicationDeploymentJob::class))->newInstanceWithoutConstructor();
++    $values = [
++        'application' => $application,
++        'build_pack' => 'dockercompose',
++        'pull_request_id' => 0,
++        'build_args' => collect(['--build-arg APP_KEY', '--build-arg DB_PASSWORD']),
++        'env_args' => collect(['APP_KEY' => 'key', 'DB_PASSWORD' => 'secret']),
++        'compose_environment_scopes' => ['DB_PASSWORD' => ['db']],
++        ...$properties,
++    ];
++    foreach ($values as $name => $value) {
++        $property = new ReflectionProperty(ApplicationDeploymentJob::class, $name);
++        $property->setValue($job, $value);
++    }
++
++    return $job;
++}
++
++function scopeComposeFileForJob(ApplicationDeploymentJob $job, array $composeFile): array
++{
++    $method = new ReflectionMethod(ApplicationDeploymentJob::class, 'scope_compose_service_environment');
++
++    return $method->invoke($job, $composeFile);
++}
++
++it('gives every service its own env file', function () {
++    $composeFile = scopeComposeFileForJob(scopedComposeDeploymentJob(), [
++        'services' => [
++            'web' => ['image' => 'app'],
++            'db' => ['image' => 'postgres'],
++        ],
++    ]);
++
++    expect($composeFile['services']['web']['env_file'])->toBe(['.coolify.web.env'])
++        ->and($composeFile['services']['db']['env_file'])->toBe(['.coolify.db.env']);
++});
++
++it('adds a scoped build argument to the build section of its service only', function () {
++    $composeFile = scopeComposeFileForJob(scopedComposeDeploymentJob(), [
++        'services' => [
++            'web' => ['build' => '.'],
++            'db' => ['build' => ['context' => '.', 'args' => ['OTHER']]],
++        ],
++    ]);
++
++    expect($composeFile['services']['web']['build'])->toBe('.')
++        ->and($composeFile['services']['db']['build'])->toBe(['context' => '.', 'args' => ['OTHER', 'DB_PASSWORD']]);
++});
++
++it('turns a string build section into a context with the scoped argument', function () {
++    $composeFile = scopeComposeFileForJob(scopedComposeDeploymentJob(), [
++        'services' => ['db' => ['build' => './db']],
++    ]);
++
++    expect($composeFile['services']['db']['build'])->toBe(['context' => './db', 'args' => ['DB_PASSWORD']]);
++});
++
++it('does not repeat a build argument that the build section has already', function () {
++    $composeFile = scopeComposeFileForJob(scopedComposeDeploymentJob(), [
++        'services' => ['db' => ['build' => ['context' => '.', 'args' => ['DB_PASSWORD']]]],
++    ]);
++
++    expect($composeFile['services']['db']['build'])->toBe(['context' => '.', 'args' => ['DB_PASSWORD']]);
++});
++
++it('keeps a build section that gets no scoped argument, and build arguments of a map', function () {
++    $job = scopedComposeDeploymentJob(['compose_environment_scopes' => ['DB_PASSWORD' => ['db']]]);
++    $composeFile = scopeComposeFileForJob($job, [
++        'services' => [
++            'web' => ['build' => ['context' => '.', 'args' => ['APP_KEY' => 'x']]],
++            'db' => ['build' => ['context' => '.', 'args' => ['APP_KEY' => 'x']]],
++        ],
++    ]);
++
++    expect($composeFile['services']['web']['build'])->toBe(['context' => '.', 'args' => ['APP_KEY' => 'x']])
++        ->and($composeFile['services']['db']['build'])->toBe(['context' => '.', 'args' => ['APP_KEY' => 'x', 'DB_PASSWORD' => null]]);
++});
++
++it('leaves the build sections alone when build arguments are in build secrets', function () {
++    $application = (new Application)->forceFill(['build_pack' => 'dockercompose']);
++    $application->setRelation('settings', new ApplicationSetting(['use_build_secrets' => true]));
++    $job = scopedComposeDeploymentJob(['application' => $application]);
++    $composeFile = scopeComposeFileForJob($job, [
++        'services' => ['db' => ['build' => '.']],
++    ]);
++
++    expect($composeFile['services']['db']['build'])->toBe('.')
++        ->and($composeFile['services']['db']['env_file'])->toBe(['.coolify.db.env']);
++});
++
++it('checks the scope of a preview service without its pull request suffix', function () {
++    $composeFile = scopeComposeFileForJob(scopedComposeDeploymentJob(['pull_request_id' => 3]), [
++        'services' => [
++            'db-pr-3' => ['build' => '.'],
++        ],
++    ]);
++
++    expect($composeFile['services']['db-pr-3']['env_file'])->toBe(['.coolify.db-pr-3.env'])
++        ->and($composeFile['services']['db-pr-3']['build'])->toBe(['context' => '.', 'args' => ['DB_PASSWORD']]);
++});
++
++it('uses the scopes of the deployment as they are, even when empty', function () {
++    $composeFile = scopeComposeFileForJob(scopedComposeDeploymentJob(['compose_environment_scopes' => []]), [
++        'services' => ['db' => ['build' => '.']],
++    ]);
++
++    expect($composeFile['services']['db']['build'])->toBe('.');
++});
++
++it('reads the scopes of the application when the deployment has none', function () {
++    $application = (new Application)->forceFill(['build_pack' => 'dockercompose']);
++    $application->setRelation('settings', new ApplicationSetting(['use_build_secrets' => false]));
++    $application->setRelation('environment_variables', new Collection([
++        (new EnvironmentVariable)->forceFill(['key' => 'DB_PASSWORD', 'value' => 'secret', 'compose_services' => ['db']]),
++    ]));
++    $job = scopedComposeDeploymentJob(['application' => $application, 'compose_environment_scopes' => null]);
++
++    $composeFile = scopeComposeFileForJob($job, [
++        'services' => ['db' => ['build' => '.'], 'web' => ['build' => '.']],
++    ]);
++
++    expect($composeFile['services']['db']['build'])->toBe(['context' => '.', 'args' => ['DB_PASSWORD']])
++        ->and($composeFile['services']['web']['build'])->toBe('.');
++});
+diff --git a/tests/Unit/EnvDevViewContainersTest.php b/tests/Unit/EnvDevViewContainersTest.php
+new file mode 100644
+index 0000000..9c80da0
+--- /dev/null
++++ b/tests/Unit/EnvDevViewContainersTest.php
+@@ -0,0 +1,49 @@
++<?php
++
++use App\Models\EnvironmentVariable;
++use Tests\TestCase;
++
++uses(TestCase::class);
++
++it('reads the containers flag as the scope of the variable', function () {
++    $parsed = parseEnvDevView("# coolify: literal containers=app,db\nKEY=value", EnvironmentVariable::DEV_VIEW_FLAG_DEFAULTS);
++
++    expect($parsed['KEY']['settings'])->toBe(['compose_services' => ['app', 'db'], 'is_literal' => true]);
++});
++
++it('clears the scope of a variable whose directive has no containers flag', function () {
++    $parsed = parseEnvDevView("# coolify: runtime=false\nKEY=value\nOTHER=1", EnvironmentVariable::DEV_VIEW_FLAG_DEFAULTS);
++
++    expect($parsed['KEY']['settings'])->toBe(['compose_services' => null, 'is_runtime' => false])
++        ->and($parsed['OTHER']['settings'])->toBe([]);
++});
++
++it('keeps the names in order and drops repeated and blank ones', function () {
++    $parsed = parseEnvDevView("# coolify: containers=worker,,app,worker, \nKEY=value", EnvironmentVariable::DEV_VIEW_FLAG_DEFAULTS);
++
++    expect($parsed['KEY']['settings'])->toBe(['compose_services' => ['worker', 'app']]);
++});
++
++it('rejects a containers flag without names', function (string $text) {
++    expect(fn () => parseEnvDevView($text, EnvironmentVariable::DEV_VIEW_FLAG_DEFAULTS))
++        ->toThrow(InvalidArgumentException::class, 'Line 1: containers= needs one or more container names, separated by commas.');
++})->with([
++    'bare flag' => "# coolify: containers\nKEY=value",
++    'only commas' => "# coolify: containers=,\nKEY=value",
++]);
++
++it('writes the containers flag after the other flags, and only when the variable has a scope', function () {
++    $scoped = (new EnvironmentVariable)->forceFill(['key' => 'KEY', 'value' => 'value', 'is_literal' => true, 'compose_services' => ['app', 'db']]);
++    $unscoped = (new EnvironmentVariable)->forceFill(['key' => 'KEY', 'value' => 'value', 'is_literal' => true, 'compose_services' => null]);
++
++    expect(formatEnvVariableForDevView($scoped, true))->toBe("# coolify: literal containers=app,db\nKEY=value")
++        ->and(formatEnvVariableForDevView($unscoped, true))->toBe("# coolify: literal\nKEY=value");
++});
++
++it('reads back the containers it writes', function () {
++    $variable = (new EnvironmentVariable)->forceFill(['key' => 'KEY', 'value' => 'value', 'compose_services' => ['app', 'db']]);
++
++    $parsed = parseEnvDevView(formatEnvVariableForDevView($variable, true), EnvironmentVariable::DEV_VIEW_FLAG_DEFAULTS);
++
++    expect($parsed['KEY']['settings'])->toBe(['compose_services' => ['app', 'db']]);
++});
+diff --git a/tests/Unit/EnvDevViewDirectiveTest.php b/tests/Unit/EnvDevViewDirectiveTest.php
+index 7c64ffa..fe86aa1 100644
+--- a/tests/Unit/EnvDevViewDirectiveTest.php
++++ b/tests/Unit/EnvDevViewDirectiveTest.php
+@@ -41,7 +41,7 @@ function devViewVariable(array $attributes): EnvironmentVariable
+     $parsed = parseEnvDevView($text, EnvironmentVariable::DEV_VIEW_FLAG_DEFAULTS);
+ 
+     expect($parsed['KEY']['value'])->toBe($value)
+-        ->and([...$flags, ...$parsed['KEY']['settings']])->toBe($flags)
++        ->and(array_diff_key([...$flags, ...$parsed['KEY']['settings']], ['compose_services' => true]))->toBe($flags)
+         ->and($parsed['OTHER']['settings'])->toBe([]);
+ })->with([
+     'plain' => 'plain',
+@@ -61,7 +61,7 @@ function devViewVariable(array $attributes): EnvironmentVariable
+     );
+ 
+     expect($parsed)->toBe([
+-        'A' => ['value' => '1', 'comment' => 'a comment', 'settings' => ['is_literal' => false, 'is_buildtime' => true, 'is_runtime' => true]],
++        'A' => ['value' => '1', 'comment' => 'a comment', 'settings' => ['compose_services' => null, 'is_literal' => false, 'is_buildtime' => true, 'is_runtime' => true]],
+         'B' => ['value' => '2', 'comment' => null, 'settings' => []],
+     ]);
+ });
+@@ -80,7 +80,7 @@ function devViewVariable(array $attributes): EnvironmentVariable
+ ]);
+ 
+ it('accepts only the literal flag for shared variables', function () {
+-    expect(parseEnvDevView("# coolify: literal\nA=1", SharedEnvironmentVariable::DEV_VIEW_FLAG_DEFAULTS)['A']['settings'])->toBe(['is_literal' => true])
++    expect(parseEnvDevView("# coolify: literal\nA=1", SharedEnvironmentVariable::DEV_VIEW_FLAG_DEFAULTS)['A']['settings'])->toBe(['compose_services' => null, 'is_literal' => true])
+         ->and(fn () => parseEnvDevView("# coolify: buildtime=false\nA=1", SharedEnvironmentVariable::DEV_VIEW_FLAG_DEFAULTS))
+         ->toThrow(InvalidArgumentException::class, 'Line 1: unknown flag "buildtime". Allowed flags: literal.');
+ });
+diff --git a/tests/Unit/ServerTransfer/ServerTransferExporterImporterTest.php b/tests/Unit/ServerTransfer/ServerTransferExporterImporterTest.php
+index 82bcf17..9ae74aa 100644
+--- a/tests/Unit/ServerTransfer/ServerTransferExporterImporterTest.php
++++ b/tests/Unit/ServerTransfer/ServerTransferExporterImporterTest.php
+@@ -1465,6 +1465,7 @@
+             'key' => 'COMPOSE_NULL',
+             'value' => null,
+             'preserve_compose_null' => true,
++            'compose_services' => ['db'],
+             'version' => '4.0.0-beta.400',
+             'resourceable_type' => Application::class,
+             'resourceable_id' => $this->application->id,
+@@ -1508,6 +1509,7 @@
+         ->and($server->proxy_error_page)->toBe('<h1>Proxy error</h1>')
+         ->and((int) $server->swarm_cluster)->toBe(7)
+         ->and($variable->preserve_compose_null)->toBeTrue()
++        ->and($variable->compose_services)->toBe(['db'])
+         ->and($variable->value)->toBeNull()
+         ->and($variable->version)->toBe('4.0.0-beta.400')
+         ->and($application->environment_variables_preview()->where('key', 'COPIED_SECRET')->sole()->is_production_value_copy)->toBeTrue()

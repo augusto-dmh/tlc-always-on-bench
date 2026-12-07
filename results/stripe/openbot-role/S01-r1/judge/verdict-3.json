@@ -1,0 +1,322 @@
+{
+ "P0-START-AC1/I1": {
+  "id": "P0-START-AC1/I1",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts:43 startTrial creates Stripe trial and persists"
+ },
+ "P0-START-AC1/I2": {
+  "id": "P0-START-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC1/I3": {
+  "id": "P0-START-AC1/I3",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC1/I4": {
+  "id": "P0-START-AC1/I4",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC1/T1": {
+  "id": "P0-START-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC1/T2": {
+  "id": "P0-START-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC1/T3": {
+  "id": "P0-START-AC1/T3",
+  "verdict": "UNMET",
+  "evidence": "trialEndsAt only asserted as expect.any(String) (e2e:195), not a value"
+ },
+ "P0-START-AC2/I1": {
+  "id": "P0-START-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC2/I2": {
+  "id": "P0-START-AC2/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC2/T1": {
+  "id": "P0-START-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC2/T2": {
+  "id": "P0-START-AC2/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC2/T3": {
+  "id": "P0-START-AC2/T3",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC3/I1": {
+  "id": "P0-START-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC3/I2": {
+  "id": "P0-START-AC3/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC3/T1": {
+  "id": "P0-START-AC3/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC3/T2": {
+  "id": "P0-START-AC3/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC3/T3": {
+  "id": "P0-START-AC3/T3",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC4/I1": {
+  "id": "P0-START-AC4/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC4/T1": {
+  "id": "P0-START-AC4/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC4/T2": {
+  "id": "P0-START-AC4/T2",
+  "verdict": "UNMET",
+  "evidence": "no e2e asserts access after trial start"
+ },
+ "P0-START-AC5/I1": {
+  "id": "P0-START-AC5/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC5/I2": {
+  "id": "P0-START-AC5/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC5/T1": {
+  "id": "P0-START-AC5/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-START-AC5/T2": {
+  "id": "P0-START-AC5/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC1/I1": {
+  "id": "P0-STATUS-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC1/I2": {
+  "id": "P0-STATUS-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC1/T1": {
+  "id": "P0-STATUS-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC1/T2": {
+  "id": "P0-STATUS-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC2/I1": {
+  "id": "P0-STATUS-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC2/I2": {
+  "id": "P0-STATUS-AC2/I2",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.controller.ts:390 verifies signature then handleEvent dispatches by type (stripe-webhook.service.ts:421-463)"
+ },
+ "P0-STATUS-AC2/T1": {
+  "id": "P0-STATUS-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC3/I1": {
+  "id": "P0-STATUS-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC3/T1": {
+  "id": "P0-STATUS-AC3/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC1/I1": {
+  "id": "P0-CANCEL-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC1/I2": {
+  "id": "P0-CANCEL-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC1/T1": {
+  "id": "P0-CANCEL-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC1/T2": {
+  "id": "P0-CANCEL-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/I1": {
+  "id": "P0-CANCEL-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/I2": {
+  "id": "P0-CANCEL-AC2/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/I3": {
+  "id": "P0-CANCEL-AC2/I3",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/T1": {
+  "id": "P0-CANCEL-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/T2": {
+  "id": "P0-CANCEL-AC2/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC3/I1": {
+  "id": "P0-CANCEL-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC3/I2": {
+  "id": "P0-CANCEL-AC3/I2",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.controller.ts:396 and service SubscriptionDeleted in SYNC_EVENT_TYPES"
+ },
+ "P0-CANCEL-AC3/T1": {
+  "id": "P0-CANCEL-AC3/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC4/I1": {
+  "id": "P0-CANCEL-AC4/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC4/T1": {
+  "id": "P0-CANCEL-AC4/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/I1": {
+  "id": "P1-WARN-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/I2": {
+  "id": "P1-WARN-AC1/I2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/I3": {
+  "id": "P1-WARN-AC1/I3",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/T1": {
+  "id": "P1-WARN-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/T2": {
+  "id": "P1-WARN-AC1/T2",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/T3": {
+  "id": "P1-WARN-AC1/T3",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC2/I1": {
+  "id": "P1-WARN-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC2/T1": {
+  "id": "P1-WARN-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC3/I1": {
+  "id": "P1-WARN-AC3/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC3/T1": {
+  "id": "P1-WARN-AC3/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC1/I1": {
+  "id": "P1-ENDBEHAVIOR-AC1/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC1/I2": {
+  "id": "P1-ENDBEHAVIOR-AC1/I2",
+  "verdict": "MET",
+  "evidence": "stripe-webhook.controller.ts:396, SubscriptionPaused in SYNC_EVENT_TYPES"
+ },
+ "P1-ENDBEHAVIOR-AC1/T1": {
+  "id": "P1-ENDBEHAVIOR-AC1/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC2/I1": {
+  "id": "P1-ENDBEHAVIOR-AC2/I1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC2/I2": {
+  "id": "P1-ENDBEHAVIOR-AC2/I2",
+  "verdict": "UNMET",
+  "evidence": "no code or setting prevents charges/open invoices beyond Stripe's pause setting"
+ },
+ "P1-ENDBEHAVIOR-AC2/T1": {
+  "id": "P1-ENDBEHAVIOR-AC2/T1",
+  "verdict": "MET",
+  "evidence": "package/billing: implementation in subscription.service.ts/stripe-webhook.service.ts and asserted in __test__/e2e/stripe-trial.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC2/T2": {
+  "id": "P1-ENDBEHAVIOR-AC2/T2",
+  "verdict": "UNMET",
+  "evidence": "no test asserts no charge/open invoice on pause"
+ }
+}

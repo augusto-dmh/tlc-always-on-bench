@@ -1,0 +1,33 @@
+{
+ "name": "03-qa",
+ "seconds": 91.8,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "- **Start trial:**\n  - The default is 14 days.\n  - `trialDays` is forwarded, and 30 works.\n  - 0, 31, 1.5 and a missing `priceId` return 400.\n  - A missing token returns 401.\n  - An unknown price returns 404.\n  - No payment method is sent, and the pause behaviour and idempotency key are set.\n  - Access is granted right after the trial starts.\n  - The status-changed event fires.\n- **One trial per user:** a cancelled subscription on another plan returns 409 with the existing subscription, and no second row is written.\n- **Failures and retries:**\n  - A Stripe 500 returns 502 and writes nothing locally.\n  - The retry succeeds and reuses the same idempotency keys.\n  - An identity outage returns 502 without calling Stripe.\n- **`GET /subscription/me`:** it returns the status and trial end, or 404 when the user has no subscription.\n- **Cancel:**\n  - Immediate cancel and cancel at period end both go through Stripe and copy its state back.\n  - Another user's subscription returns 404 and Stripe is not called.\n  - A Stripe failure returns 502 and leaves the local status unchanged.\n  - Cancelling an already cancelled subscription returns 400.\n- **Webhook signature:** a wrong signature, a missing signature and a stale timestamp (10 minutes old) all return 400.\n- **Webhook processing:**\n  - A paused event moves the subscription to `Paused`, removes access and emits an event.\n  - A deleted event marks it `Cancelled`.\n  - A redelivered event is processed once.\n  - An older event is ignored.\n  - A trial-ending event emits its trigger, and not for a subscription that is no longer in trial.\n  - Subscriptions that aren't ours, and event types the code doesn't handle, are acknowledged.\n  - An event for one of our subscriptions that isn't stored yet returns 500.\n- **State machine and mapping:** the Trialing, Paused, Active and Cancelled transitions are covered, and so are all 8 Stripe-to-local status mappings.\n- **Regression:** the existing subscription e2e tests pass with the new response fields.\n\n## Defects\n\nNone found.\n\n## Not covered by any test (risk to know about)\n\n1. **Real Stripe contract.** No test checks that the Stripe request shapes and the `2024-06-20` version pin are accepted by the real API.\n2. **Real identity call.** The GraphQL `getProfile` call to identity is only mocked. A test against the real identity module is missing.\n3. **Concurrent webhook delivery.** Two simultaneous deliveries of the same event could hit the unique constraint on the event ledger and return 500. Stripe would then retry and the event would be skipped. No test covers this.\n4. **Concurrent `POST /subscription/trial`.** The unique-violation path in `saveNewIfStripeSubscriptionIsUnused` is not exercised.\n5. **Webhook edge cases:**\n   - Malformed JSON in a correctly signed body.\n   - A signature header with several `v1` values.\n   - Out-of-order events that land in the same second.\n   - The `created` event arriving before the local save, then succeeding on redelivery.\n6. **Cancelling a `Paused` subscription.** The immediate-cancel and schedule-cancel behaviour for `Paused` is not tested end to end. The unit test covers only the state machine.\n7. **Local-only cancel.** The old cancel path for a subscription with no Stripe id is not tested.\n8. **Config.** Missing or invalid `BILLING_STRIPE_*` values failing at startup is not tested.\n9. **Migration `down`** and the running `nx start` apps. The AGENTS.md notes a known webpack entity-glob problem with `nx start`, and the new `stripe` entity glob is not checked there.\n10. **Known gaps the colleague left open:**\n    - Plan `stripePriceId` is empty for every plan, so the trial endpoint returns 404 until prices are set. Real price ids are needed before go-live.\n    - `POST /subscription` bypasses the one-trial rule.\n    - `GET /subscription/user/:userId` is unauthenticated and doesn't work as written.\n    - A retry with different parameters after more than 24 hours could create a duplicate Stripe subscription.\n\n**PASSED**",
+ "input": 10,
+ "output": 3523,
+ "reasoning": 0,
+ "cache_read": 280963,
+ "cache_write": 56123,
+ "steps": 5,
+ "tool_calls": 4,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "api_price_usd": 0.2878,
+ "quota": {
+  "before": {
+   "five_hour": 0.33,
+   "seven_day": 0.48,
+   "five_hour_resets": 1796632200.476172
+  },
+  "after": {
+   "five_hour": 0.33,
+   "seven_day": 0.48,
+   "five_hour_resets": 1796632200
+  }
+ }
+}

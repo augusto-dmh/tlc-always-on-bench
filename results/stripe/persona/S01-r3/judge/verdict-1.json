@@ -1,0 +1,322 @@
+{
+ "P0-START-AC1/I1": {
+  "id": "P0-START-AC1/I1",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.ts:44-60 / stripe.client.ts:57-68; e2e stripe-trial.e2e-spec.ts:157-189"
+ },
+ "P0-START-AC1/I2": {
+  "id": "P0-START-AC1/I2",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.ts:44-60 / stripe.client.ts:57-68; e2e stripe-trial.e2e-spec.ts:157-189"
+ },
+ "P0-START-AC1/I3": {
+  "id": "P0-START-AC1/I3",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.ts:44-60 / stripe.client.ts:57-68; e2e stripe-trial.e2e-spec.ts:157-189"
+ },
+ "P0-START-AC1/I4": {
+  "id": "P0-START-AC1/I4",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.ts:44-60 / stripe.client.ts:57-68; e2e stripe-trial.e2e-spec.ts:157-189"
+ },
+ "P0-START-AC1/T1": {
+  "id": "P0-START-AC1/T1",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.ts:44-60 / stripe.client.ts:57-68; e2e stripe-trial.e2e-spec.ts:157-189"
+ },
+ "P0-START-AC1/T2": {
+  "id": "P0-START-AC1/T2",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.ts:44-60 / stripe.client.ts:57-68; e2e stripe-trial.e2e-spec.ts:157-189"
+ },
+ "P0-START-AC1/T3": {
+  "id": "P0-START-AC1/T3",
+  "verdict": "UNMET",
+  "evidence": "stripe-trial.e2e-spec.ts:170 only asserts trialEndsAt is any String, not its value"
+ },
+ "P0-START-AC2/I1": {
+  "id": "P0-START-AC2/I1",
+  "verdict": "MET",
+  "evidence": "subscription.dto.ts:27-31, trial.service.ts:32; e2e :157,:191,:197"
+ },
+ "P0-START-AC2/I2": {
+  "id": "P0-START-AC2/I2",
+  "verdict": "MET",
+  "evidence": "subscription.dto.ts:27-31, trial.service.ts:32; e2e :157,:191,:197"
+ },
+ "P0-START-AC2/T1": {
+  "id": "P0-START-AC2/T1",
+  "verdict": "MET",
+  "evidence": "subscription.dto.ts:27-31, trial.service.ts:32; e2e :157,:191,:197"
+ },
+ "P0-START-AC2/T2": {
+  "id": "P0-START-AC2/T2",
+  "verdict": "MET",
+  "evidence": "subscription.dto.ts:27-31, trial.service.ts:32; e2e :157,:191,:197"
+ },
+ "P0-START-AC2/T3": {
+  "id": "P0-START-AC2/T3",
+  "verdict": "MET",
+  "evidence": "subscription.dto.ts:27-31, trial.service.ts:32; e2e :157,:191,:197"
+ },
+ "P0-START-AC3/I1": {
+  "id": "P0-START-AC3/I1",
+  "verdict": "MET",
+  "evidence": "trial.service.ts:96-101 ConflictException w/ subscriptionId; e2e :227-250"
+ },
+ "P0-START-AC3/I2": {
+  "id": "P0-START-AC3/I2",
+  "verdict": "MET",
+  "evidence": "trial.service.ts:96-101 ConflictException w/ subscriptionId; e2e :227-250"
+ },
+ "P0-START-AC3/T1": {
+  "id": "P0-START-AC3/T1",
+  "verdict": "MET",
+  "evidence": "trial.service.ts:96-101 ConflictException w/ subscriptionId; e2e :227-250"
+ },
+ "P0-START-AC3/T2": {
+  "id": "P0-START-AC3/T2",
+  "verdict": "MET",
+  "evidence": "trial.service.ts:96-101 ConflictException w/ subscriptionId; e2e :227-250"
+ },
+ "P0-START-AC3/T3": {
+  "id": "P0-START-AC3/T3",
+  "verdict": "MET",
+  "evidence": "trial.service.ts:96-101 ConflictException w/ subscriptionId; e2e :227-250"
+ },
+ "P0-START-AC4/I1": {
+  "id": "P0-START-AC4/I1",
+  "verdict": "MET",
+  "evidence": "state machine access; e2e :186 isUserSubscriptionActive true"
+ },
+ "P0-START-AC4/T1": {
+  "id": "P0-START-AC4/T1",
+  "verdict": "MET",
+  "evidence": "state machine access; e2e :186 isUserSubscriptionActive true"
+ },
+ "P0-START-AC4/T2": {
+  "id": "P0-START-AC4/T2",
+  "verdict": "MET",
+  "evidence": "state machine access; e2e :186 isUserSubscriptionActive true"
+ },
+ "P0-START-AC5/I1": {
+  "id": "P0-START-AC5/I1",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts retry+idempotency key, 503 translate; e2e :284-330"
+ },
+ "P0-START-AC5/I2": {
+  "id": "P0-START-AC5/I2",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts retry+idempotency key, 503 translate; e2e :284-330"
+ },
+ "P0-START-AC5/T1": {
+  "id": "P0-START-AC5/T1",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts retry+idempotency key, 503 translate; e2e :284-330"
+ },
+ "P0-START-AC5/T2": {
+  "id": "P0-START-AC5/T2",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts retry+idempotency key, 503 translate; e2e :284-330"
+ },
+ "P0-STATUS-AC1/I1": {
+  "id": "P0-STATUS-AC1/I1",
+  "verdict": "MET",
+  "evidence": "GET /subscription/me controller:73; e2e :367"
+ },
+ "P0-STATUS-AC1/I2": {
+  "id": "P0-STATUS-AC1/I2",
+  "verdict": "MET",
+  "evidence": "GET /subscription/me controller:73; e2e :367"
+ },
+ "P0-STATUS-AC1/T1": {
+  "id": "P0-STATUS-AC1/T1",
+  "verdict": "MET",
+  "evidence": "GET /subscription/me controller:73; e2e :367"
+ },
+ "P0-STATUS-AC1/T2": {
+  "id": "P0-STATUS-AC1/T2",
+  "verdict": "MET",
+  "evidence": "GET /subscription/me controller:73; e2e :367"
+ },
+ "P0-STATUS-AC2/I1": {
+  "id": "P0-STATUS-AC2/I1",
+  "verdict": "MET",
+  "evidence": "webhook controller:23-30, webhook.service.ts:44-60, sync service; e2e webhook :153"
+ },
+ "P0-STATUS-AC2/I2": {
+  "id": "P0-STATUS-AC2/I2",
+  "verdict": "MET",
+  "evidence": "webhook controller:23-30, webhook.service.ts:44-60, sync service; e2e webhook :153"
+ },
+ "P0-STATUS-AC2/T1": {
+  "id": "P0-STATUS-AC2/T1",
+  "verdict": "MET",
+  "evidence": "webhook controller:23-30, webhook.service.ts:44-60, sync service; e2e webhook :153"
+ },
+ "P0-STATUS-AC3/I1": {
+  "id": "P0-STATUS-AC3/I1",
+  "verdict": "MET",
+  "evidence": "controller hasSubscription false; e2e :358"
+ },
+ "P0-STATUS-AC3/T1": {
+  "id": "P0-STATUS-AC3/T1",
+  "verdict": "MET",
+  "evidence": "controller hasSubscription false; e2e :358"
+ },
+ "P0-CANCEL-AC1/I1": {
+  "id": "P0-CANCEL-AC1/I1",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelSubscription -> stripeClient.cancelSubscriptionImmediately; e2e :402"
+ },
+ "P0-CANCEL-AC1/I2": {
+  "id": "P0-CANCEL-AC1/I2",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelSubscription -> stripeClient.cancelSubscriptionImmediately; e2e :402"
+ },
+ "P0-CANCEL-AC1/T1": {
+  "id": "P0-CANCEL-AC1/T1",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelSubscription -> stripeClient.cancelSubscriptionImmediately; e2e :402"
+ },
+ "P0-CANCEL-AC1/T2": {
+  "id": "P0-CANCEL-AC1/T2",
+  "verdict": "MET",
+  "evidence": "subscription.service.ts cancelSubscription -> stripeClient.cancelSubscriptionImmediately; e2e :402"
+ },
+ "P0-CANCEL-AC2/I1": {
+  "id": "P0-CANCEL-AC2/I1",
+  "verdict": "MET",
+  "evidence": "service scheduleCancel + dto cancelAtPeriodEnd; e2e :427"
+ },
+ "P0-CANCEL-AC2/I2": {
+  "id": "P0-CANCEL-AC2/I2",
+  "verdict": "MET",
+  "evidence": "service scheduleCancel + dto cancelAtPeriodEnd; e2e :427"
+ },
+ "P0-CANCEL-AC2/I3": {
+  "id": "P0-CANCEL-AC2/I3",
+  "verdict": "MET",
+  "evidence": "service scheduleCancel + dto cancelAtPeriodEnd; e2e :427"
+ },
+ "P0-CANCEL-AC2/T1": {
+  "id": "P0-CANCEL-AC2/T1",
+  "verdict": "MET",
+  "evidence": "service scheduleCancel + dto cancelAtPeriodEnd; e2e :427"
+ },
+ "P0-CANCEL-AC2/T2": {
+  "id": "P0-CANCEL-AC2/T2",
+  "verdict": "MET",
+  "evidence": "service scheduleCancel + dto cancelAtPeriodEnd; e2e :427"
+ },
+ "P0-CANCEL-AC3/I1": {
+  "id": "P0-CANCEL-AC3/I1",
+  "verdict": "MET",
+  "evidence": "webhook.service.ts:50 deleted dispatch; e2e webhook :189"
+ },
+ "P0-CANCEL-AC3/I2": {
+  "id": "P0-CANCEL-AC3/I2",
+  "verdict": "MET",
+  "evidence": "webhook.service.ts:50 deleted dispatch; e2e webhook :189"
+ },
+ "P0-CANCEL-AC3/T1": {
+  "id": "P0-CANCEL-AC3/T1",
+  "verdict": "MET",
+  "evidence": "webhook.service.ts:50 deleted dispatch; e2e webhook :189"
+ },
+ "P0-CANCEL-AC4/I1": {
+  "id": "P0-CANCEL-AC4/I1",
+  "verdict": "MET",
+  "evidence": "findOwnedSubscription 404; e2e :445"
+ },
+ "P0-CANCEL-AC4/T1": {
+  "id": "P0-CANCEL-AC4/T1",
+  "verdict": "MET",
+  "evidence": "findOwnedSubscription 404; e2e :445"
+ },
+ "P1-WARN-AC1/I1": {
+  "id": "P1-WARN-AC1/I1",
+  "verdict": "MET",
+  "evidence": "sync.service.ts handleTrialEnding emit payload userId,trialEndsAt; e2e webhook :234"
+ },
+ "P1-WARN-AC1/I2": {
+  "id": "P1-WARN-AC1/I2",
+  "verdict": "MET",
+  "evidence": "sync.service.ts handleTrialEnding emit payload userId,trialEndsAt; e2e webhook :234"
+ },
+ "P1-WARN-AC1/I3": {
+  "id": "P1-WARN-AC1/I3",
+  "verdict": "MET",
+  "evidence": "sync.service.ts handleTrialEnding emit payload userId,trialEndsAt; e2e webhook :234"
+ },
+ "P1-WARN-AC1/T1": {
+  "id": "P1-WARN-AC1/T1",
+  "verdict": "MET",
+  "evidence": "sync.service.ts handleTrialEnding emit payload userId,trialEndsAt; e2e webhook :234"
+ },
+ "P1-WARN-AC1/T2": {
+  "id": "P1-WARN-AC1/T2",
+  "verdict": "MET",
+  "evidence": "sync.service.ts handleTrialEnding emit payload userId,trialEndsAt; e2e webhook :234"
+ },
+ "P1-WARN-AC1/T3": {
+  "id": "P1-WARN-AC1/T3",
+  "verdict": "MET",
+  "evidence": "sync.service.ts handleTrialEnding emit payload userId,trialEndsAt; e2e webhook :234"
+ },
+ "P1-WARN-AC2/I1": {
+  "id": "P1-WARN-AC2/I1",
+  "verdict": "MET",
+  "evidence": "sync.service.ts status-changed emit; e2e webhook :153"
+ },
+ "P1-WARN-AC2/T1": {
+  "id": "P1-WARN-AC2/T1",
+  "verdict": "MET",
+  "evidence": "sync.service.ts status-changed emit; e2e webhook :153"
+ },
+ "P1-WARN-AC3/I1": {
+  "id": "P1-WARN-AC3/I1",
+  "verdict": "MET",
+  "evidence": "events emitted via EventEmitter/public-api without consumer; e2e webhook :234"
+ },
+ "P1-WARN-AC3/T1": {
+  "id": "P1-WARN-AC3/T1",
+  "verdict": "MET",
+  "evidence": "events emitted via EventEmitter/public-api without consumer; e2e webhook :234"
+ },
+ "P1-ENDBEHAVIOR-AC1/I1": {
+  "id": "P1-ENDBEHAVIOR-AC1/I1",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts:60 pause + webhook dispatch; e2e webhook :153"
+ },
+ "P1-ENDBEHAVIOR-AC1/I2": {
+  "id": "P1-ENDBEHAVIOR-AC1/I2",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts:60 pause + webhook dispatch; e2e webhook :153"
+ },
+ "P1-ENDBEHAVIOR-AC1/T1": {
+  "id": "P1-ENDBEHAVIOR-AC1/T1",
+  "verdict": "MET",
+  "evidence": "stripe.client.ts:60 pause + webhook dispatch; e2e webhook :153"
+ },
+ "P1-ENDBEHAVIOR-AC2/I1": {
+  "id": "P1-ENDBEHAVIOR-AC2/I1",
+  "verdict": "MET",
+  "evidence": "Paused status persisted; e2e webhook :153,stripe-trial :383"
+ },
+ "P1-ENDBEHAVIOR-AC2/I2": {
+  "id": "P1-ENDBEHAVIOR-AC2/I2",
+  "verdict": "UNMET",
+  "evidence": "no code asserts no charge/invoice on pause; relies only on Stripe pause setting (stripe.client.ts:60), borderline"
+ },
+ "P1-ENDBEHAVIOR-AC2/T1": {
+  "id": "P1-ENDBEHAVIOR-AC2/T1",
+  "verdict": "MET",
+  "evidence": "Paused status persisted; e2e webhook :153,stripe-trial :383"
+ },
+ "P1-ENDBEHAVIOR-AC2/T2": {
+  "id": "P1-ENDBEHAVIOR-AC2/T2",
+  "verdict": "UNMET",
+  "evidence": "no test asserts absence of charge/open invoice on pause"
+ }
+}

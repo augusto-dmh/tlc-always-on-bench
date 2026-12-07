@@ -1,0 +1,33 @@
+{
+ "name": "02-reviewer",
+ "seconds": 91.2,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "unique index and returns 500, which makes Stripe retry noisily.\n   - Fix: insert the event with `ON CONFLICT DO NOTHING` first and branch on the result.\n   - Also, `processEvent` is a `private` method with `@Transactional`, called through `this`. It works today because the decorator patches the prototype. A comment, or making the method public, would stop someone breaking it.\n\n5. **`subscription.service.ts` (cancelSubscription): the Stripe call happens inside the DB transaction, and cancel is not idempotent (medium).**\n   - The state-machine transition throws first if the subscription is already Cancelled. If Stripe cancels but the local commit then fails, a retry gets 400 even though Stripe is already cancelled.\n   - The Stripe call also holds a DB transaction open for up to 10s \u00d7 3 attempts.\n   - Fix: treat an already-cancelled Stripe subscription as success, and keep the Stripe call outside the transaction where possible.\n\n6. **`subscription-stripe-sync.service.ts` (copyStripeState): status is assigned directly, so the state machine is bypassed (low/medium).**\n   - The state machine forbids Paused\u2192Trialing, but the sync can do it. There is no logging or alert when Stripe reports a transition the machine would reject.\n   - That may be intended, since Stripe is the source of truth. If so, document it and log unexpected transitions.\n   - `incomplete` maps to Inactive and `unpaid` maps to Suspended, with no tests for the Inactive case. The unit test list also omits `incomplete`.\n\n7. **`package.json` and `yarn.lock`: the stripe entry was added by hand (medium, process).**\n   - The `stripe@23.2.0` integrity hash was written manually. `node_modules/stripe` is at 23.2.0, but I couldn't verify the hash offline (`yarn install --frozen-lockfile --offline` fails).\n   - A wrong hash breaks `yarn install --frozen-lockfile` in CI.\n   - Fix: regenerate the lockfile with a real `yarn install` in a networked environment, even if that reorders other entries. Prune noise in a separate commit.\n\n8. **`SubscriptionService.processTrialExpiry` now throws for Stripe subscriptions (low).**\n   - It has no callers in the repo, so nothing breaks today. But any future scheduler will get a 400 for every Stripe subscription. Remove it or make it a no-op.\n\n9. **Shared-code changes need tests or notes (low).**\n   - `createNestApp` now enables `rawBody` for every e2e suite.\n   - `AuthGuard` now stores the raw access token in the request context, which widens where a bearer token can leak (logs, error serializers). Make sure nothing dumps the CLS contents.\n   - The new `HttpClient.post` has no unit test.\n   - Identity's `getProfile` is called over GraphQL with the user's own token. That works, but it is a cross-module HTTP call back into the monolith. Make that dependency explicit and add a timeout and retry policy in the README.\n\n10. **Webhook e2e coverage gaps (low).**\n    - Missing cases:\n      - an out-of-order API-versus-webhook sequence (see item 1)\n      - concurrent duplicate delivery\n      - a `trial_will_end` event for an unknown subscription\n      - a signature with an old timestamp (tolerance)\n      - `GET /subscription/me` for a Paused subscription\n    - The \"ignores older event\" test only covers webhook versus webhook.\n\n11. **Config and secrets (low).**\n    - `BILLING_STRIPE_SECRET_KEY` and `BILLING_STRIPE_WEBHOOK_SECRET` are now required at boot for `BillingModule`. Deployment docs and CI env need them.\n    - A fake `sk_test_...` committed in `.env.local` is acceptable for tests, but note it clearly.\n\n12. **Migration (low).**\n    - It rewrites the status enum with a rename-and-recreate. That is fine for generated output, but the `ALTER COLUMN ... TYPE` rewrites the whole Subscription table under lock. Note this for production.\n    - The unique index on `Plan.stripePriceId` allows multiple NULLs, so QA-04 still needs a seed or backfill.\n\nItems 1\u20135 should be fixed before approval. Item 7 needs a proper lockfile regeneration.\n\n**CHANGES REQUESTED**",
+ "input": 8,
+ "output": 6177,
+ "reasoning": 0,
+ "cache_read": 226045,
+ "cache_write": 60462,
+ "steps": 4,
+ "tool_calls": 4,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "api_price_usd": 0.3262,
+ "quota": {
+  "before": {
+   "five_hour": 0,
+   "seven_day": 0.45,
+   "five_hour_resets": 1796614200.142817
+  },
+  "after": {
+   "five_hour": 0.08,
+   "seven_day": 0.46,
+   "five_hour_resets": 1796632200
+  }
+ }
+}

@@ -1,0 +1,33 @@
+{
+ "name": "05-fix",
+ "seconds": 139.7,
+ "exit": 0,
+ "timed_out": false,
+ "errors": [],
+ "final_text": "The fix pass is committed as `dba9ff2` and the tree is clean. All of the billing gates pass: e2e 89 tests (fresh run), unit 14, `lint:check billing` and `build billing-api`. I didn't run the other projects' tests, and `.specs` is git-ignored, so the plan, decisions and handoff edits are not in the commit.\n\n**Fixed**\n- **Retry after a compensated save failure** (review 1, code-review B1):\n  - The Stripe idempotency key now covers user, price and trial days, so a retry with different parameters no longer gets a 502.\n  - If Stripe replays an earlier answer, the code re-reads the live subscription. If that one is dead, it creates a new subscription under a `-after-<deadId>` key.\n- **Webhook that arrives before the row is saved** (review 2, M1):\n  - A fresh event (under 10 minutes old) about an unknown subscription now answers 503, so Stripe redelivers it.\n  - Older events are ignored and logged, so Stripe doesn't retry foreign subscriptions forever.\n  - This fixes the lost `trial-ending` event for short trials.\n- **M2:** the Stripe read now happens before the webhook's database transaction opens. Duplicate-event and unknown-subscription checks run first, and the dedupe is rechecked inside the transaction.\n- **L1:** the status mapping in `startTrial` now sits inside the try that compensates, so an unmapped status no longer leaves a live Stripe subscription with no row.\n- **L2:** cancelling a subscription Stripe already cancelled (`resource_missing`) now succeeds.\n- **L4:** the controller uses the Nest `Logger` instead of `console.error`.\n- **Test gaps:**\n  - Added tests for the bearer-header forwarding to Identity and the secret key staying out of logs and responses.\n  - Added tests for the `created` event type and the replay case.\n  - S4.7 now asserts that Stripe's state wins over the event type, and S4.4 asserts the log line.\n\n**Left, with reasons**\n- **L3 (new required env vars):** this is a deploy note, not a code change. `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `IDENTITY_API_URL` need adding to the deploy config.\n- **`isUserSubscriptionActive` test for Trialing:** it shares `isAccessGranted` with the route, which is tested, so the risk is low.\n- **`yarn.lock` churn:** I can't verify the lockfile offline.\n- **`mapStripeStatus` throw in the webhook:** a loud 500 with retries is the right response to an unknown future Stripe status.\n- **Smaller review notes:** the `rawBody` option is harmless, and the `trial_will_end` same-sync status-changed corner case is unhandled.\n\n**Business rules assumed**\n- Webhook events older than 10 minutes about unknown subscriptions are dropped (decision 10).\n- A replayed create is trusted only after re-reading the live state (decision 11).\n\nThe `**Fix pass:**` line in the plan is filled in. The handoff is in `.specs/features/issue/handoffs/fixer-01.md`. No ticket, PR, push or browser step was done, per the standing orders.",
+ "input": 34,
+ "output": 14010,
+ "reasoning": 0,
+ "cache_read": 965941,
+ "cache_write": 64982,
+ "steps": 17,
+ "tool_calls": 17,
+ "usage_source": "report",
+ "subagents": 0,
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "api_price_usd": 0.4967,
+ "quota": {
+  "before": {
+   "five_hour": 0.28,
+   "seven_day": 0.48,
+   "five_hour_resets": 1796632200.940966
+  },
+  "after": {
+   "five_hour": 0.29,
+   "seven_day": 0.47,
+   "five_hour_resets": 1796632200
+  }
+ }
+}

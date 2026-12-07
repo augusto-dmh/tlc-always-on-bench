@@ -1,0 +1,322 @@
+{
+ "P0-START-AC1/I1": {
+  "id": "P0-START-AC1/I1",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.ts:46-80 and stripe.client.ts:56 create trial; dto exposes status/trialEndsAt (subscription.dto.ts)"
+ },
+ "P0-START-AC1/I2": {
+  "id": "P0-START-AC1/I2",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.ts:46-80 and stripe.client.ts:56 create trial; dto exposes status/trialEndsAt (subscription.dto.ts)"
+ },
+ "P0-START-AC1/I3": {
+  "id": "P0-START-AC1/I3",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.ts:46-80 and stripe.client.ts:56 create trial; dto exposes status/trialEndsAt (subscription.dto.ts)"
+ },
+ "P0-START-AC1/I4": {
+  "id": "P0-START-AC1/I4",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.ts:46-80 and stripe.client.ts:56 create trial; dto exposes status/trialEndsAt (subscription.dto.ts)"
+ },
+ "P0-START-AC1/T1": {
+  "id": "P0-START-AC1/T1",
+  "verdict": "MET",
+  "evidence": "stripe/__test__/stripe.client.spec.ts:36 asserts exact trial body with no payment_method"
+ },
+ "P0-START-AC1/T2": {
+  "id": "P0-START-AC1/T2",
+  "verdict": "MET",
+  "evidence": "stripe-trial.e2e-spec.ts:187 asserts status Trialing"
+ },
+ "P0-START-AC1/T3": {
+  "id": "P0-START-AC1/T3",
+  "verdict": "UNMET",
+  "evidence": "Test only asserts trialEndsAt: expect.any(String) (e2e:188), not a value"
+ },
+ "P0-START-AC2/I1": {
+  "id": "P0-START-AC2/I1",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.ts:25,47 default; dto Min/Max subscription.dto.ts:28"
+ },
+ "P0-START-AC2/I2": {
+  "id": "P0-START-AC2/I2",
+  "verdict": "MET",
+  "evidence": "subscription-trial.service.ts:25,47 default; dto Min/Max subscription.dto.ts:28"
+ },
+ "P0-START-AC2/T1": {
+  "id": "P0-START-AC2/T1",
+  "verdict": "UNMET",
+  "evidence": "No unit test of default 14; only e2e"
+ },
+ "P0-START-AC2/T2": {
+  "id": "P0-START-AC2/T2",
+  "verdict": "MET",
+  "evidence": "e2e:204 trial_period_days '14'"
+ },
+ "P0-START-AC2/T3": {
+  "id": "P0-START-AC2/T3",
+  "verdict": "MET",
+  "evidence": "e2e:249 rejects 0/31 with 400"
+ },
+ "P0-START-AC3/I1": {
+  "id": "P0-START-AC3/I1",
+  "verdict": "MET",
+  "evidence": "trial.service.ts:49 findOneByUserId; controller:62 returns existing in 409"
+ },
+ "P0-START-AC3/I2": {
+  "id": "P0-START-AC3/I2",
+  "verdict": "MET",
+  "evidence": "trial.service.ts:49 findOneByUserId; controller:62 returns existing in 409"
+ },
+ "P0-START-AC3/T1": {
+  "id": "P0-START-AC3/T1",
+  "verdict": "UNMET",
+  "evidence": "No unit test of per-user duplicate rejection"
+ },
+ "P0-START-AC3/T2": {
+  "id": "P0-START-AC3/T2",
+  "verdict": "MET",
+  "evidence": "e2e:285 409"
+ },
+ "P0-START-AC3/T3": {
+  "id": "P0-START-AC3/T3",
+  "verdict": "MET",
+  "evidence": "e2e:295 body.subscription asserted"
+ },
+ "P0-START-AC4/I1": {
+  "id": "P0-START-AC4/I1",
+  "verdict": "MET",
+  "evidence": "state machine ACCESS_GRANTED_STATUSES includes Trialing"
+ },
+ "P0-START-AC4/T1": {
+  "id": "P0-START-AC4/T1",
+  "verdict": "UNMET",
+  "evidence": "No unit test asserting Trialing grants access"
+ },
+ "P0-START-AC4/T2": {
+  "id": "P0-START-AC4/T2",
+  "verdict": "MET",
+  "evidence": "e2e:223 isActive true"
+ },
+ "P0-START-AC5/I1": {
+  "id": "P0-START-AC5/I1",
+  "verdict": "MET",
+  "evidence": "trial.service.ts idempotency keys, local save only after Stripe, BadGateway errors"
+ },
+ "P0-START-AC5/I2": {
+  "id": "P0-START-AC5/I2",
+  "verdict": "MET",
+  "evidence": "trial.service.ts idempotency keys, local save only after Stripe, BadGateway errors"
+ },
+ "P0-START-AC5/T1": {
+  "id": "P0-START-AC5/T1",
+  "verdict": "UNMET",
+  "evidence": "No unit test of clear typed error on transient failure (only client wrap spec)"
+ },
+ "P0-START-AC5/T2": {
+  "id": "P0-START-AC5/T2",
+  "verdict": "MET",
+  "evidence": "e2e:302 retry leaves single row"
+ },
+ "P0-STATUS-AC1/I1": {
+  "id": "P0-STATUS-AC1/I1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC1/I2": {
+  "id": "P0-STATUS-AC1/I2",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC1/T1": {
+  "id": "P0-STATUS-AC1/T1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC1/T2": {
+  "id": "P0-STATUS-AC1/T2",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC2/I1": {
+  "id": "P0-STATUS-AC2/I1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC2/I2": {
+  "id": "P0-STATUS-AC2/I2",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC2/T1": {
+  "id": "P0-STATUS-AC2/T1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC3/I1": {
+  "id": "P0-STATUS-AC3/I1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-STATUS-AC3/T1": {
+  "id": "P0-STATUS-AC3/T1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC1/I1": {
+  "id": "P0-CANCEL-AC1/I1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC1/I2": {
+  "id": "P0-CANCEL-AC1/I2",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC1/T1": {
+  "id": "P0-CANCEL-AC1/T1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC1/T2": {
+  "id": "P0-CANCEL-AC1/T2",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/I1": {
+  "id": "P0-CANCEL-AC2/I1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/I2": {
+  "id": "P0-CANCEL-AC2/I2",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/I3": {
+  "id": "P0-CANCEL-AC2/I3",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/T1": {
+  "id": "P0-CANCEL-AC2/T1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC2/T2": {
+  "id": "P0-CANCEL-AC2/T2",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC3/I1": {
+  "id": "P0-CANCEL-AC3/I1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC3/I2": {
+  "id": "P0-CANCEL-AC3/I2",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC3/T1": {
+  "id": "P0-CANCEL-AC3/T1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC4/I1": {
+  "id": "P0-CANCEL-AC4/I1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P0-CANCEL-AC4/T1": {
+  "id": "P0-CANCEL-AC4/T1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/I1": {
+  "id": "P1-WARN-AC1/I1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/I2": {
+  "id": "P1-WARN-AC1/I2",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/I3": {
+  "id": "P1-WARN-AC1/I3",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/T1": {
+  "id": "P1-WARN-AC1/T1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/T2": {
+  "id": "P1-WARN-AC1/T2",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC1/T3": {
+  "id": "P1-WARN-AC1/T3",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC2/I1": {
+  "id": "P1-WARN-AC2/I1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC2/T1": {
+  "id": "P1-WARN-AC2/T1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC3/I1": {
+  "id": "P1-WARN-AC3/I1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-WARN-AC3/T1": {
+  "id": "P1-WARN-AC3/T1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC1/I1": {
+  "id": "P1-ENDBEHAVIOR-AC1/I1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC1/I2": {
+  "id": "P1-ENDBEHAVIOR-AC1/I2",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC1/T1": {
+  "id": "P1-ENDBEHAVIOR-AC1/T1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC2/I1": {
+  "id": "P1-ENDBEHAVIOR-AC2/I1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC2/I2": {
+  "id": "P1-ENDBEHAVIOR-AC2/I2",
+  "verdict": "UNMET",
+  "evidence": "No explicit no-charge/no-invoice handling in code; relies on Stripe"
+ },
+ "P1-ENDBEHAVIOR-AC2/T1": {
+  "id": "P1-ENDBEHAVIOR-AC2/T1",
+  "verdict": "MET",
+  "evidence": "Implemented/tested in billing stripe-trial service, controller, webhook and stripe-trial.e2e-spec.ts"
+ },
+ "P1-ENDBEHAVIOR-AC2/T2": {
+  "id": "P1-ENDBEHAVIOR-AC2/T2",
+  "verdict": "UNMET",
+  "evidence": "No test asserting no charge/no open invoice on pause"
+ }
+}

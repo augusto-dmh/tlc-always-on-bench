@@ -1,0 +1,15 @@
+{
+ "task": "C03",
+ "patch_lines": 2155,
+ "files_changed": 26,
+ "frontend_build_failed": false,
+ "f2p_total": 22,
+ "p2p_total": 124,
+ "f2p_passed": 22,
+ "p2p_passed": 124,
+ "ran": true,
+ "resolved": true,
+ "core_total": 4,
+ "core_passed": 4,
+ "core_resolved": true
+}
