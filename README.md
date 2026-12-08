@@ -1,7 +1,7 @@
 # Quatro jeitos de trabalhar com agentes de código, medidos em três rodadas
 
-Material do teste descrito no post "Agentes always-on deixaram programar menos chato, e isso não é o mesmo que
-deixar mais eficiente" (Tech Leads Club). Aqui estão o código que rodou o teste, as tarefas, os prompts de cada
+Material do teste descrito no post "Agentes Always-on (Back to 2024) Benchmark: deixaram programar menos chato, e
+isso não é o mesmo que deixar mais eficiente" (Tech Leads Club), que está inteiro em [POST.md](POST.md). Aqui estão o código que rodou o teste, as tarefas, os prompts de cada
 sessão, o diff que cada agente produziu e as notas.
 
 ## Resultado em poucas linhas
