@@ -1,13 +1,22 @@
-# Quatro jeitos de trabalhar com agentes de código, medidos em duas correções reais
+# Quatro jeitos de trabalhar com agentes de código, medidos em três rodadas
 
 Material do teste descrito no post "Agentes always-on deixaram programar menos chato, e isso não é o mesmo que
 deixar mais eficiente" (Tech Leads Club). Aqui estão o código que rodou o teste, as tarefas, os prompts de cada
 sessão, o diff que cada agente produziu e as notas.
 
-## Resultado em uma frase
+## Resultado em poucas linhas
 
-As 14 execuções resolveram a tarefa. Nenhum jeito de trabalhar ganhou em acerto, e a sessão simples foi a mais
-barata nos dois modelos.
+São 37 execuções em três rodadas.
+
+- **Rodada 1, duas correções pequenas (14 execuções, DeepSeek V4 Pro e Sonnet 5.5):** todas resolveram a tarefa.
+  Nenhum jeito de trabalhar ganhou em acerto, e a sessão simples foi a mais barata nos dois modelos.
+- **Rodada 2, duas correções maiores (11 execuções, Sonnet 5.5 e Haiku 5.5):** a sessão simples no Sonnet passou
+  em tudo. No Haiku, na tarefa em que ela falhou uma vez em duas, nenhum processo foi melhor do que ela.
+- **Rodada 3, tarefa de Stripe do Tech Leads Club (12 execuções, Sonnet 5.5):** a cadeia de skills teve a maior
+  soma (189 de 192 checagens, contra 184 da sessão simples) e foi a única a entregar um dos requisitos, por 2,7
+  vezes o preço. Personas e bots por papel não passaram da sessão simples e custaram mais.
+
+Os gráficos abaixo são da rodada 1; o da rodada 3 está em `charts/7-benchmark-stripe.png`.
 
 ![Custo](charts/5-benchmark-custo.png)
 
@@ -54,7 +63,7 @@ Resultados em `results/sonnet/plain/M07-r1` e `C03-r1`.
 Para uma tarefa ainda maior, com comparação entre jeitos, veja o benchmark de Stripe do Tech Leads Club:
 [RESULTS.md](https://github.com/tech-leads-club/fakeflix/blob/bench-results/.bench/stripe-trial/RESULTS.md) e
 [RESULTS-composer-2.5.md](https://github.com/tech-leads-club/fakeflix/blob/bench-results/.bench/stripe-trial/RESULTS-composer-2.5.md).
-Essa tarefa não foi rodada aqui.
+Essa tarefa foi rodada aqui na rodada 3, abaixo.
 
 ## Rodada 3: Haiku, a tarefa de Stripe do Tech Leads Club e bots no Claude
 
@@ -135,15 +144,35 @@ permanentes que substituem a pessoa (ninguém responde pergunta, uma etapa por s
 
 ## Limites
 
-- Duas tarefas, dois projetos, uma repetição por combinação. Dá pra contar, não dá pra calcular taxa.
-- As tarefas são pequenas e uma sessão simples já resolve as duas, então o teste não diz nada sobre tarefas em
-  que a primeira tentativa erra.
+- Poucas execuções: uma por combinação na rodada 1, duas no Haiku, três no Stripe. Dá pra contar, não dá pra
+  calcular taxa.
+- Na rodada 1 as tarefas são pequenas e uma sessão simples já resolve as duas.
+- A nota do Stripe é dada por um modelo, com ruído de 1 ou 2 checagens por execução (rejulgar o mesmo código dos
+  bots mudou as notas nesse tamanho).
+- Personas e bots não têm etapa de plano, então o teste não separa "dividir por papel não ajudou" de "escrever o
+  critério antes ajudou".
 - Resolvida é passar nos testes dos mantenedores, que em parte dependem do desenho que eles escolheram.
 - A cadeia é o conjunto de skills encenado por um script, não o fluxo completo com entrevista e QA no navegador.
 - O OpenBot é um produto só e precisou de três ajustes pra um bot trabalhar no DeepSeek (janela de contexto,
-  vigia de silêncio, ferramentas de web). Os bots não rodaram no Sonnet.
+  vigia de silêncio, ferramentas de web). Na rodada 1 os bots não rodaram no Sonnet; no Claude eles entraram nas
+  rodadas 2 (Haiku) e 3 (Sonnet).
 - Três das oito execuções do DeepSeek vieram das rodadas de prova (`reused_from` no `result.json`).
 - Nenhuma tarefa testa o que um bot deveria fazer melhor: gatilho de fora e memória de semanas.
+
+## O que deu trabalho no caminho
+
+- O OpenBot não lia a janela de contexto do DeepSeek e apagava resultados de ferramenta a partir de 100 mil
+  tokens (o primeiro bot releu os mesmos arquivos por 15 minutos e não escreveu nada). Um vigia de silêncio de
+  60 segundos encerrava o turno enquanto o modelo pensava. E as ferramentas de busca na web tiveram que sair pra
+  o bot não achar o PR real.
+- O script que conduzia os bots deu um turno por encerrado no meio do trabalho, e o bot continuou chamando o
+  modelo por 36 minutos sem ninguém olhando. Essa execução foi descartada e refeita depois de corrigir o script.
+- O repositório do Monica tem uma skill que manda abrir subagentes num modelo da Anthropic pra traduzir o
+  changelog em todos os idiomas do projeto. Nas execuções de prova os agentes obedeceram, até o modelo ser
+  travado. No Sonnet, foi essa skill que levou uma execução de personas a abrir oito subagentes e custar
+  US$ 6,96 sozinha.
+
+As tabelas execução por execução estão em `results/tables.md` e `results/tables-round3.md`.
 
 ## Pra rodar de novo
 
