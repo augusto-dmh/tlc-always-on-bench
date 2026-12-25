@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 372" width="960" height="372" role="img" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>Checks passed and cost per run on the Stripe feature, by way of working</title>
+<rect width="960" height="372" fill="#0d1117"/>
+<text x="24.0" y="34.0" font-size="20" fill="#efefef" font-weight="600" text-anchor="start">Similar quality, very different cost</text>
+<text x="190.0" y="72.0" font-size="14" fill="#efefef" font-weight="600" text-anchor="start">Checks passed, out of 64</text>
+<text x="190.0" y="91.0" font-size="12" fill="#9c9c9c" font-weight="400" text-anchor="start">one dot per run, axis starts at 56</text>
+<text x="620.0" y="72.0" font-size="14" fill="#efefef" font-weight="600" text-anchor="start">Cost per run</text>
+<text x="620.0" y="91.0" font-size="12" fill="#9c9c9c" font-weight="400" text-anchor="start">average of three runs, API list price</text>
+<line x1="190.0" x2="190.0" y1="108" y2="340" stroke="#3a3f47" stroke-width="1"/>
+<text x="190.0" y="360.0" font-size="12" fill="#9c9c9c" font-weight="400" text-anchor="middle">56</text>
+<line x1="275.0" x2="275.0" y1="108" y2="340" stroke="#3a3f47" stroke-width="1"/>
+<text x="275.0" y="360.0" font-size="12" fill="#9c9c9c" font-weight="400" text-anchor="middle">58</text>
+<line x1="360.0" x2="360.0" y1="108" y2="340" stroke="#3a3f47" stroke-width="1"/>
+<text x="360.0" y="360.0" font-size="12" fill="#9c9c9c" font-weight="400" text-anchor="middle">60</text>
+<line x1="445.0" x2="445.0" y1="108" y2="340" stroke="#3a3f47" stroke-width="1"/>
+<text x="445.0" y="360.0" font-size="12" fill="#9c9c9c" font-weight="400" text-anchor="middle">62</text>
+<line x1="530.0" x2="530.0" y1="108" y2="340" stroke="#3a3f47" stroke-width="1"/>
+<text x="530.0" y="360.0" font-size="12" fill="#9c9c9c" font-weight="400" text-anchor="middle">64</text>
+<text x="24.0" y="139.0" font-size="15" fill="#efefef" font-weight="600" text-anchor="start">Plain session</text>
+<circle cx="402.5" cy="125.5" r="7" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="402.5" cy="142.5" r="7" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="445.0" cy="134.0" r="7" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<path d="M620 123h67.7a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-67.7z" fill="#338ced"/>
+<text x="701.7" y="139.0" font-size="15" fill="#efefef" font-weight="600" text-anchor="start">$1.36</text>
+<text x="24.0" y="197.0" font-size="15" fill="#efefef" font-weight="600" text-anchor="start">Skill chain</text>
+<circle cx="445.0" cy="192.0" r="7" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="487.5" cy="192.0" r="7" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="530.0" cy="192.0" r="7" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<path d="M620 181h190.0a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-190.0z" fill="#338ced"/>
+<text x="824.0" y="197.0" font-size="15" fill="#efefef" font-weight="600" text-anchor="start">$3.69</text>
+<text x="24.0" y="255.0" font-size="15" fill="#efefef" font-weight="600" text-anchor="start">Personas</text>
+<circle cx="232.5" cy="250.0" r="7" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="360.0" cy="250.0" r="7" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="402.5" cy="250.0" r="7" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<path d="M620 239h149.7a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-149.7z" fill="#338ced"/>
+<text x="783.7" y="255.0" font-size="15" fill="#efefef" font-weight="600" text-anchor="start">$2.93</text>
+<text x="24.0" y="313.0" font-size="15" fill="#efefef" font-weight="600" text-anchor="start">Role bots</text>
+<circle cx="360.0" cy="299.5" r="7" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="360.0" cy="316.5" r="7" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<circle cx="445.0" cy="308.0" r="7" fill="#338ced" stroke="#0d1117" stroke-width="2"/>
+<path d="M620 297h236.0a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-236.0z" fill="#338ced"/>
+<text x="870.0" y="313.0" font-size="15" fill="#efefef" font-weight="600" text-anchor="start">$4.57</text>
+<line x1="620" x2="620" y1="108" y2="340" stroke="#9c9c9c" stroke-width="1"/>
+</svg>
