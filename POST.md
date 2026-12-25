@@ -97,7 +97,7 @@ Cada execução é um jeito de trabalhar construindo uma mudança de verdade num
 - **Personas:** um engenheiro constrói, um revisor e um QA recebem o diff colado com o resumo dele, e o engenheiro volta pra corrigir. Quatro sessões, com arquivos de persona no estilo de 2024.
 - **Bots por papel:** três bots no OpenBot (engenheiro, revisor e QA, com os mesmos textos de persona), dividindo um computador. O engenheiro recebe o pedido e a instrução de passar o trabalho pros outros dois antes de fechar.
 
-Os quatro recebem o mesmo texto de pedido e partem de uma cópia do repositório no commit anterior à mudança real, com o histórico do git zerado, os endereços do GitHub bloqueados e a busca na web desligada, pra o agente não conseguir ler a solução verdadeira. Cada sessão tem limite de 75 minutos, e o modelo fica travado: eu conferi no registro de cada agente que nenhum outro foi usado.
+Os quatro recebem o mesmo texto de pedido e partem de uma cópia do repositório no commit anterior à mudança real, com o histórico do git zerado, os endereços do GitHub bloqueados e a busca na web desligada, pra o agente não conseguir ler a solução verdadeira. Cada sessão tem limite de 75 minutos, e o modelo é fixo. Eu conferi no registro de cada agente, e a exceção foram os bots no Claude: nas cinco execuções deles aparecem também chamadas a um segundo modelo da Anthropic (Haiku no Stripe, Sonnet na tarefa do Haiku). Pela minha estimativa, elas somam de 2% a 3% do custo no Stripe e de 9% a 14% na outra.
 
 O custo é a soma dos tokens de cada execução (subagentes incluídos) multiplicada pelo preço de tabela do modelo. Nas execuções com Claude nada foi cobrado, porque rodou na minha assinatura.
 
